@@ -47,6 +47,16 @@ test('standalone compiles actual WASM, fits, navigates, and exports STL', async 
   const bytes = Buffer.concat(parts);
   expect(bytes.length).toBe(84 + bytes.readUInt32LE(80) * 50);
   expect(bytes.readUInt32LE(80)).toBeGreaterThan(12);
+  const minimum = [Infinity, Infinity, Infinity], maximum = [-Infinity, -Infinity, -Infinity];
+  for (let face = 84; face < bytes.length; face += 50) {
+    for (let vertex = 0; vertex < 3; vertex++) for (let axis = 0; axis < 3; axis++) {
+      const value = bytes.readFloatLE(face + 12 + vertex * 12 + axis * 4);
+      minimum[axis] = Math.min(minimum[axis], value);
+      maximum[axis] = Math.max(maximum[axis], value);
+    }
+  }
+  expect(minimum).toEqual([0, 0, 0]);
+  expect(maximum).toEqual([50, 30, 30]);
   await page.screenshot({ path: 'test-results/standalone.png' });
   expect(errors).toEqual([]);
 });
@@ -118,7 +128,8 @@ test('half-millimeter bottom recesses are darker than an otherwise identical fla
       return brightness / 25;
     }, Array.from(png));
   };
-  await load('cube([60,60,10], center=true);');
+  await page.getByLabel('Surface grain').uncheck();
+  await load('color("white") cube([60,60,10], center=true);');
   const box = (await page.locator('canvas').boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
@@ -128,9 +139,24 @@ test('half-millimeter bottom recesses are darker than an otherwise identical fla
   // Let orbit damping settle before comparing the same camera orientation.
   await page.waitForTimeout(700);
   const flat = await centerBrightness();
-  await load('difference() { cube([60,60,10], center=true); translate([0,0,-5]) cube([4,4,1], center=true); }');
+  await load('color("white") difference() { cube([60,60,10], center=true); translate([0,0,-5]) cube([4,4,1], center=true); }');
   await page.locator('canvas').screenshot({ path: 'test-results/recess-contrast.png' });
   await expect.poll(centerBrightness).toBeLessThan(flat * 0.85);
+  expect(errors).toEqual([]);
+});
+
+test('surface grain can be switched off without recompiling the model', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/');
+  await page.locator('#file').setInputFiles({ name: 'red.scad', mimeType: 'text/plain', buffer: Buffer.from('color("red") cube(10);') });
+  await expect(page.getByRole('status')).toContainText('12 triangles', { timeout: 60_000 });
+  const status = await page.getByRole('status').innerText();
+  const textured = await page.locator('canvas').screenshot();
+  await page.getByLabel('Surface grain').uncheck();
+  await expect.poll(async () => (await page.locator('canvas').screenshot()).equals(textured)).toBe(false);
+  await expect(page.getByRole('status')).toHaveText(status);
+  await expect(page.getByRole('button', { name: 'Export STL' })).toBeEnabled();
   expect(errors).toEqual([]);
 });
 

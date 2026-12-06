@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
@@ -33,6 +32,40 @@ let cavityShading: GTAOPass | undefined;
 let needsRender = true;
 let camera: THREE.PerspectiveCamera;
 let scene: THREE.Scene;
+let grainTexture: THREE.DataTexture | undefined;
+const grainToggle = $<HTMLInputElement>('#grain');
+
+function surfaceGrain(): THREE.DataTexture {
+  if (grainTexture) return grainTexture;
+  const size = 128;
+  const pixels = new Uint8Array(size * size * 4);
+  let seed = 7391;
+  for (let i = 0; i < pixels.length; i += 4) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const noise = seed / 0xffffffff;
+    pixels[i] = Math.round(80 + noise * 96); // Fine surface height.
+    pixels[i + 1] = noise > 0.975 ? 85 : Math.round(205 + noise * 50); // Sparse brighter flecks.
+    pixels[i + 2] = 255;
+    pixels[i + 3] = 255;
+  }
+  grainTexture = new THREE.DataTexture(pixels, size, size, THREE.RGBAFormat);
+  grainTexture.wrapS = grainTexture.wrapT = THREE.RepeatWrapping;
+  grainTexture.magFilter = THREE.LinearFilter;
+  grainTexture.minFilter = THREE.LinearMipmapLinearFilter;
+  grainTexture.generateMipmaps = true;
+  grainTexture.anisotropy = Math.min(renderer?.capabilities.getMaxAnisotropy() ?? 1, 4);
+  grainTexture.needsUpdate = true;
+  return grainTexture;
+}
+function applyGrain() {
+  if (!mesh) return;
+  const texture = grainToggle.checked ? surfaceGrain() : null;
+  mesh.material.bumpMap = texture;
+  mesh.material.roughnessMap = texture;
+  mesh.material.needsUpdate = true;
+  needsRender = true;
+}
+grainToggle.onchange = applyGrain;
 
 function showError(error: unknown) {
   errorBox.textContent = error instanceof Error ? error.message : String(error);
@@ -147,8 +180,10 @@ function fit() {
   controls.update();
   needsRender = true;
 }
-function renderSTL(buffer: ArrayBuffer) {
-  const geometry = new STLLoader().parse(buffer);
+function renderMesh(data: Extract<CompileResult, { type: 'done' }>) {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(data.positions), 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(data.colors), 3));
   const positions = geometry.getAttribute('position');
   if (!positions || positions.count === 0) { geometry.dispose(); throw new Error('The model contains no 3D triangles.'); }
   geometry.computeBoundingBox();
@@ -162,7 +197,18 @@ function renderSTL(buffer: ArrayBuffer) {
   cavityShading?.updateGtaoMaterial({ radius: radius * 0.08, thickness: radius * 0.16 });
   cavityShading?.updatePdMaterial({ depthPhi: radius * 0.002 });
   geometry.computeVertexNormals();
-  mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: 0x6ccada, roughness: 0.85, metalness: 0, side: THREE.DoubleSide }));
+  const uv = new Float32Array(positions.count * 2);
+  const normals = geometry.getAttribute('normal');
+  const tile = radius * 0.5;
+  for (let i = 0; i < positions.count; i++) {
+    const nx = Math.abs(normals.getX(i)), ny = Math.abs(normals.getY(i)), nz = Math.abs(normals.getZ(i));
+    uv[i * 2] = (nx > ny && nx > nz ? positions.getY(i) : positions.getX(i)) / tile;
+    uv[i * 2 + 1] = (nz >= nx && nz >= ny ? positions.getY(i) : positions.getZ(i)) / tile;
+  }
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0,
+    bumpScale: radius * 0.00015, side: THREE.DoubleSide }));
+  applyGrain();
   mesh.castShadow = mesh.receiveShadow = true;
   scene.add(mesh);
   fitButton.disabled = false;
@@ -208,7 +254,7 @@ function compile(source: string, fileName: string) {
       stopWorker();
       if (data.type === 'error') { status.textContent = 'Compilation failed.'; showError(data.message); return; }
       try {
-        const triangles = renderSTL(data.stl);
+        const triangles = renderMesh(data);
         stl = data.stl;
         updateExport();
         status.textContent = `${triangles.toLocaleString()} triangles · ${((performance.now() - started) / 1000).toFixed(1)} s · Compiled locally`;
@@ -331,5 +377,5 @@ if (embedded) send({ type: 'ready' });
 window.addEventListener('pagehide', () => {
   stopWorker(); controls?.dispose(); renderer?.setAnimationLoop(null);
   composer?.passes.forEach((pass) => pass.dispose());
-  composer?.dispose(); renderer?.dispose();
+  composer?.dispose(); grainTexture?.dispose(); renderer?.dispose();
 });

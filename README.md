@@ -1,10 +1,10 @@
 # chat-scad
 
-A minimal TypeScript plugin that opens `.scad` files in an interactive OpenSCAD viewer inside ChatGPT. It uses the official file extension entrypoint, reads the selected file through the host, compiles with the existing OpenSCAD WebAssembly build, and renders the resulting STL with Three.js.
+A minimal TypeScript plugin that opens `.scad` files in an interactive OpenSCAD viewer inside ChatGPT. It uses the official file extension entrypoint, reads the selected file through the host, compiles with the existing OpenSCAD WebAssembly build, and renders its colored mesh with Three.js.
 
 Includes rotation, panning, zoom, automatic camera fitting, loading/error messages, cancellation, STL export, and a collapsible source panel. No framework, database, authentication, server-side compiler, or persistent file storage.
 
-The preview uses ambient occlusion and shadows from an angled inspection light to distinguish shallow engravings and recessed floors from flat faces. They scale with the model and update as you orbit. Rendering pauses when the view is stationary to limit the extra GPU work. This affects only the preview; exported geometry is unchanged.
+The preview preserves OpenSCAD's face colors, including its default yellow body and green cut faces, and combines them with ambient occlusion and shadows from an angled inspection light. Subtle procedural surface grain adds fine bumps and sparse glossier flecks; use **Surface grain** to toggle it. These effects scale with the model and update as you orbit. Rendering pauses when the view is stationary to limit the extra GPU work. Colors, grain, and shadows affect only the preview; STL exports retain the original compiled geometry.
 
 **Current platform limit:** native file entrypoints are supported on ChatGPT desktop only. The standalone browser viewer works independently. An optional MCP Apps source-preview tool is included for Claude and other compatible hosts, but automatic file opening is ChatGPT-specific. See [API and platform notes](docs/api-notes.md).
 
@@ -90,8 +90,9 @@ Click .scad in ChatGPT
   → MCP App receives { file: { name, resourceUri } }
   → OpenAIExtensions.resources.read({ uri, representation: 'text' })
   → source sent to same-deployment viewer iframe
-  → dedicated Worker → OpenSCAD WASM → binary STL
-  → Three.js STLLoader + OrbitControls
+  → dedicated Worker → OpenSCAD WASM → colored OFF mesh
+  → Three.js BufferGeometry + OrbitControls + surface grain/shadows
+  → Three.js STLExporter serializes the original mesh as binary STL
   → Export → MCP Apps downloadFile
 ```
 
@@ -100,6 +101,7 @@ Click .scad in ChatGPT
 | `src/server.ts` | Stateless MCP registration, HTML resource, static assets |
 | `src/bridge.ts` | Official host SDK, selected-file reading, iframe bridge, host export |
 | `src/compiler.worker.ts` | Fresh OpenSCAD instance and in-memory filesystem per compile |
+| `src/off.ts` | Reads compiler geometry and face colors without discarding cut-face colors |
 | `src/viewer.ts` | Rendering, fitting, controls, status/errors and standalone file loading |
 | `scripts/setup-wasm.mjs` | Pinned, checksum-verified upstream compiler installation |
 | `samples/bracket.scad` | Sample with Boolean operations and mounting holes |
@@ -111,7 +113,7 @@ The default file-handler server receives only the selected file's name and opaqu
 - Self-contained 3D `.scad` files only. Relative `include`, `use`, imported meshes, external libraries and fonts are not mounted. Warnings appear in compiler output; unsupported models may fail or produce incomplete geometry.
 - This pins a 2025 OpenSCAD development build, matching Playground's compiler URL at verification time. Syntax/backend behavior can differ from other OpenSCAD releases.
 - Source limit: 2 MiB. STL limit: 64 MiB. Compilation timeout: 60 seconds. Browser/host memory and transport limits can be lower. Cancellation terminates the worker; it does not cap peak WASM memory.
-- STL contains geometry, without materials or unit metadata. OpenSCAD coordinates are conventionally millimeters. The renderer centers the preview but exports the original compiler output.
+- STL contains geometry, without materials or unit metadata. OpenSCAD coordinates are conventionally millimeters. The worker serializes the original mesh before the renderer centers or textures the preview. Preview colors use RGB; material transparency is not currently supported.
 - Requires WebGL2, WebAssembly, module workers, and an allowed nested iframe. Uses single-threaded WASM inside one worker, so `SharedArrayBuffer`, COOP, and COEP are unnecessary.
 - Opening a file triggers compilation. This prototype does not subscribe to later file edits or write back source changes.
 - The server has no accounts or private user data. Keep source-preview mode disabled if you only need ChatGPT file handling.

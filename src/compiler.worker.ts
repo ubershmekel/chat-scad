@@ -1,4 +1,7 @@
 import { MAX_SOURCE_BYTES, MAX_STL_BYTES } from './shared.js';
+import { parseOff } from './off.js';
+import { BufferAttribute, BufferGeometry, Mesh } from 'three';
+import { STLExporter } from 'three/addons/exporters/STLExporter.js';
 
 // Keep the upstream Emscripten loader separate. It finds its .wasm beside itself.
 // A fresh worker per compilation also isolates the compiler's exit/runtime state.
@@ -21,13 +24,21 @@ worker.onmessage = async ({ data }) => {
     });
     worker.postMessage({ type: 'status', message: 'Compiling model…' });
     module.FS.writeFile('/input.scad', data.source);
-    const exit = module.callMain(['/input.scad', '--backend=Manifold', '--export-format=binstl', '-o', '/output.stl']);
+    const exit = module.callMain(['/input.scad', '--backend=Manifold', '--export-format=off', '-o', '/output.off']);
     if (exit !== 0) throw new Error(`OpenSCAD exited with code ${exit}.`);
-    const bytes = module.FS.readFile('/output.stl');
-    if (!bytes.length) throw new Error('The model is empty; no STL was produced.');
+    const bytes = module.FS.readFile('/output.off');
+    if (!bytes.length) throw new Error('The model is empty; no mesh was produced.');
     if (bytes.length > MAX_STL_BYTES) throw new Error('The compiled mesh exceeds the 64 MiB limit.');
-    const stl = new Uint8Array(bytes).buffer;
-    worker.postMessage({ type: 'done', stl, log: logs.join('\n') }, [stl]);
+    const { positions, colors } = parseOff(new TextDecoder().decode(bytes));
+    // Serialize before centering/texturing the preview; export keeps the original geometry.
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new BufferAttribute(positions, 3));
+    const model = new Mesh(geometry);
+    const output = new STLExporter().parse(model, { binary: true });
+    const stl = output.buffer as ArrayBuffer;
+    geometry.dispose();
+    if (!Array.isArray(model.material)) model.material.dispose();
+    worker.postMessage({ type: 'done', stl, positions: positions.buffer, colors: colors.buffer, log: logs.join('\n') }, [stl, positions.buffer, colors.buffer]);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     worker.postMessage({ type: 'error', message: [message, ...logs].join('\n') });

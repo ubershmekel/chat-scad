@@ -27,5 +27,5 @@ export function toBase64(buffer: ArrayBuffer): string {
 }
 
 export type CompileResult = { type: 'status'; message: string }
-  | { type: 'done'; stl: ArrayBuffer; log: string }
+  | { type: 'done'; stl: ArrayBuffer; positions: ArrayBuffer; colors: ArrayBuffer; log: string }
   | { type: 'error'; message: string };
