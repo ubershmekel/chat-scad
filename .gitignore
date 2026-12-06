@@ -1,0 +1,7 @@
+node_modules/
+dist/
+vendor/
+.research/
+test-results/
+playwright-report/
+.env

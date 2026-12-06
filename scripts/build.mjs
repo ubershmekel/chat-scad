@@ -1,0 +1,32 @@
+import { build } from 'esbuild';
+import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
+
+await mkdir('dist/public', { recursive: true });
+try { await readFile('vendor/openscad.wasm'); }
+catch { throw new Error('Missing compiler. Run npm run setup:wasm first.'); }
+await Promise.all([
+  build({ entryPoints: ['src/viewer.ts'], outfile: 'dist/public/viewer.js', bundle: true,
+    format: 'esm', platform: 'browser', target: 'es2022', minify: true }),
+  build({ entryPoints: ['src/compiler.worker.ts'], outfile: 'dist/public/compiler.worker.js',
+    bundle: true, format: 'esm', platform: 'browser', target: 'es2022', minify: true, external: ['./openscad.js'] }),
+  build({ entryPoints: ['src/bridge.ts'], outfile: 'dist/bridge.js', bundle: true,
+    format: 'iife', platform: 'browser', target: 'es2022', minify: true }),
+  build({ entryPoints: ['src/server.ts'], outfile: 'dist/server.js', bundle: true,
+    packages: 'external', format: 'esm', platform: 'node', target: 'node22' }),
+  cp('src/viewer.html', 'dist/public/index.html'),
+  cp('src/viewer.css', 'dist/public/viewer.css'),
+  cp('vendor/openscad.js', 'dist/public/openscad.js'),
+  cp('vendor/openscad.wasm', 'dist/public/openscad.wasm'),
+  cp('vendor/COPYING', 'dist/public/OPENSCAD-COPYING.txt'),
+  cp('samples/bracket.scad', 'dist/public/bracket.scad'),
+]);
+const js = (await readFile('dist/bridge.js', 'utf8')).replace(/<\/script/gi, '<\\/script');
+await writeFile('dist/app.html', `<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenSCAD preview</title><style>
+html,body{margin:0;width:100%;height:100%;font:14px system-ui;background:#111923;color:#e5edf5}
+#shell{height:100vh;min-height:480px}iframe{border:0;width:100%;height:100%;display:block}
+#notice{padding:12px;margin:0}#notice:empty{display:none}
+</style></head><body><p id="notice" role="status">Connecting to file viewer…</p>
+<div id="shell"></div><script>${js}</script></body></html>`);
+console.log('Built viewer, worker, MCP UI resource, and server.');

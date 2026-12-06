@@ -1,0 +1,24 @@
+:root { color-scheme: dark; font: 14px/1.5 system-ui, sans-serif; color: #e2eaf3; background: #111923; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { display: flex; flex-direction: column; min-height: 100dvh; }
+header { padding: 14px 18px; border-bottom: 1px solid #304252; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+header strong { font-size: 15px; font-weight: 650; }
+#filename { display: block; font-size: 12px; color: #a6b9ca; overflow-wrap: anywhere; }
+nav { display: flex; gap: 8px; flex-wrap: wrap; }
+button, .button { border: 1px solid #42596e; border-radius: 7px; padding: 7px 11px; background: #203143; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+button:hover, .button:hover { background: #2a4056; }
+button:focus-visible, .button:focus-within, summary:focus-visible { outline: 2px solid #72cefc; outline-offset: 3px; }
+button:disabled { opacity: .4; cursor: default; }
+#export:not(:disabled) { background: #23667b; border-color: #4198a7; }
+#viewport { width: 100%; height: clamp(280px, 65dvh, 800px); flex: 1 0 280px; min-height: 280px; overflow: hidden; position: relative; }
+canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+#drop-overlay { position: absolute; inset: 14px; z-index: 1; display: grid; place-items: center; pointer-events: none; border: 2px dashed #72cefc; border-radius: 10px; background: #111923e8; color: #bdeaff; font-size: 18px; }
+.statusbar { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 10px 18px 0; }
+#status { color: #a7d7e3; }
+.hint { font-size: 12px; color: #91a4b7; margin: 4px 18px 12px; }
+details { border-top: 1px solid #304252; padding: 10px 18px; }
+summary { cursor: pointer; color: #b5c9da; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.7 ui-monospace, Consolas, monospace; max-height: 260px; overflow: auto; tab-size: 2; }
+#error { color: #ffb0a9; background: #382323; border: 1px solid #804841; border-radius: 7px; margin: 4px 18px 12px; padding: 12px; }
+[hidden] { display: none !important; }

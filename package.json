@@ -1,0 +1,36 @@
+{
+  "name": "chat-scad",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Native OpenSCAD file preview for ChatGPT, compiled in the browser.",
+  "license": "GPL-2.0-or-later",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "setup:wasm": "node scripts/setup-wasm.mjs",
+    "build": "node scripts/build.mjs",
+    "start": "node dist/server.js",
+    "dev": "npm run build && npm start",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "1.7.5",
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "@modelcontextprotocol/server": "^2.4.0",
+    "@openai/mcp-extensions": "0.2.1",
+    "three": "^0.187.0",
+    "zod": "^4.6.6"
+  },
+  "overrides": { "zod": "$zod" },
+  "devDependencies": {
+    "@playwright/test": "^1.58.0",
+    "@types/node": "^24.0.0",
+    "@types/three": "^0.183.0",
+    "esbuild": "^0.28.1",
+    "fflate": "^0.8.2",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3"
+  }
+}
