@@ -21,18 +21,32 @@ const cancelButton = $<HTMLButtonElement>('#cancel');
 const sourceEditor = $<HTMLTextAreaElement>('#source');
 const renderButton = $<HTMLButtonElement>('#render');
 const saveSourceButton = $<HTMLButtonElement>('#save-source');
-const exportMenuButton = $<HTMLButtonElement>('#export-menu');
-const exportDialog = $<HTMLDialogElement>('#export-dialog');
-const viewDialog = $<HTMLDialogElement>('#view-dialog');
-for (const [buttonId, dialogId] of [['sample', 'sample-dialog'], ['export-menu', 'export-dialog'], ['view', 'view-dialog']]) {
-  const button = $<HTMLButtonElement>(`#${buttonId}`);
-  const dialog = $<HTMLDialogElement>(`#${dialogId}`);
-  button.onclick = () => dialog.showModal();
-  dialog.querySelector<HTMLButtonElement>('[data-close]')!.onclick = () => dialog.close();
-  dialog.addEventListener('click', event => {
-    const bounds = dialog.getBoundingClientRect();
-    if (event.target === dialog && (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom)) dialog.close();
-  });
+const rotateModelButton = $<HTMLButtonElement>('#rotate-model');
+const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+function selectTab(id: string) {
+  for (const tab of tabs) {
+    const selected = tab.id === id;
+    tab.setAttribute('aria-selected', String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+    $(`#${tab.getAttribute('aria-controls')}`).hidden = !selected;
+  }
+  $('.panel-content').scrollTop = 0;
+}
+for (const tab of tabs) {
+  tab.onclick = () => selectTab(tab.id);
+  tab.onkeydown = event => {
+    const visible = tabs.filter(button => !button.hidden);
+    const index = visible.indexOf(tab);
+    let next: number;
+    if (event.key === 'ArrowRight') next = (index + 1) % visible.length;
+    else if (event.key === 'ArrowLeft') next = (index + visible.length - 1) % visible.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = visible.length - 1;
+    else return;
+    event.preventDefault();
+    selectTab(visible[next].id);
+    visible[next].focus();
+  };
 }
 let modules: ScadModule[] = [];
 const hiddenModules = new Set<number>();
@@ -65,6 +79,8 @@ const edgesToggle = $<HTMLInputElement>('#edges');
 const animateLights = $<HTMLInputElement>('#animate-lights');
 const lightOrbitAxis = new THREE.Vector3(0, 0, 1);
 let lightRotation = 0;
+let modelRotation = 0;
+let autoRotateModel = false;
 let lightingRadius = 1;
 let lastFrameTime: number | undefined;
 
@@ -105,6 +121,11 @@ function applyEdges() {
 }
 edgesToggle.onchange = applyEdges;
 animateLights.onchange = () => { needsRender = true; };
+rotateModelButton.onclick = () => {
+  autoRotateModel = !autoRotateModel;
+  rotateModelButton.setAttribute('aria-pressed', String(autoRotateModel));
+  needsRender = true;
+};
 
 function positionLights() {
   for (const { light, direction } of sceneLights) {
@@ -131,6 +152,7 @@ function sizeLighting(radius: number) {
 function showError(error: unknown) {
   errorBox.textContent = error instanceof Error ? error.message : String(error);
   errorBox.hidden = false;
+  selectTab('source-tab');
 }
 function send(payload: Record<string, unknown>, transfer: Transferable[] = []) {
   // Some MCP hosts give their app an opaque origin. The random per-view channel
@@ -229,10 +251,19 @@ function initializeScene() {
   renderer.setAnimationLoop((time) => {
     const elapsed = lastFrameTime == null ? 0 : Math.min(Math.max((time - lastFrameTime) / 1000, 0), 0.1);
     lastFrameTime = time;
-    if (animateLights.checked && mesh && document.visibilityState === 'visible') {
-      lightRotation = (lightRotation + elapsed * Math.PI * 2 / 60) % (Math.PI * 2);
-      positionLights();
-      needsRender = true;
+    if (mesh && document.visibilityState === 'visible') {
+      const angle = elapsed * Math.PI * 2 / 60;
+      if (animateLights.checked) {
+        lightRotation = (lightRotation + angle) % (Math.PI * 2);
+        positionLights();
+        needsRender = true;
+      }
+      if (autoRotateModel) {
+        modelRotation = (modelRotation - angle) % (Math.PI * 2);
+        mesh.rotation.z = modelRotation;
+        renderer!.shadowMap.needsUpdate = true;
+        needsRender = true;
+      }
     }
     controls?.update();
     if (needsRender) {
@@ -247,6 +278,7 @@ function initializeScene() {
     threeMf = undefined;
     updateExport();
     fitButton.disabled = true;
+    rotateModelButton.disabled = true;
     showError('The graphics context was lost. Reopen the viewer to continue.');
   });
 }
@@ -262,6 +294,7 @@ function clearModel() {
   threeMf = undefined;
   if (renderer) renderer.shadowMap.needsUpdate = true;
   fitButton.disabled = true;
+  rotateModelButton.disabled = true;
   updateExport();
   needsRender = true;
 }
@@ -313,10 +346,12 @@ function renderMesh(data: Extract<CompileResult, { type: 'done' }>) {
   geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0,
     bumpScale: radius * 0.00015, side: THREE.DoubleSide }));
+  mesh.rotation.z = modelRotation;
   applyGrain();
   mesh.castShadow = mesh.receiveShadow = true;
   scene.add(mesh);
   fitButton.disabled = false;
+  rotateModelButton.disabled = false;
   fit();
   return positions.count / 3;
 }
@@ -334,8 +369,6 @@ function updateExport() {
   export3mfButton.title = exportButton.title;
   saveSourceButton.disabled = !sourceEditor.value || !canExport || exportPending;
   saveSourceButton.title = exportButton.title;
-  exportMenuButton.disabled = (!stl && !threeMf && !sourceEditor.value) || !canExport || exportPending;
-  exportMenuButton.title = exportButton.title;
 }
 function refreshModules() {
   outlineSource = sourceEditor.value;
@@ -364,8 +397,7 @@ function refreshModules() {
     location.textContent = `line ${module.line}`;
     location.setAttribute('aria-label', `Edit ${module.name} at line ${module.line}`);
     location.onclick = () => {
-      viewDialog.close();
-      $<HTMLDetailsElement>('#source-panel').open = true;
+      selectTab('source-tab');
       sourceEditor.focus();
       sourceEditor.setSelectionRange(module.start, module.bodyStart);
       sourceEditor.scrollTop = (module.line - 1) * parseFloat(getComputedStyle(sourceEditor).lineHeight);
@@ -466,7 +498,6 @@ function download(bytes: BlobPart, filename: string, mimeType: string) {
 saveSourceButton.onclick = () => {
   const source = applyModuleVisibility(sourceEditor.value, modules, hiddenModules);
   if (new TextEncoder().encode(source).length > MAX_SOURCE_BYTES) { showError('Source exceeds the 2 MiB limit.'); return; }
-  exportDialog.close();
   if (embedded) {
     if (exportPending || !canExport) return;
     exportPending = true;
@@ -490,8 +521,8 @@ function exportModel(format: 'stl' | '3mf') {
     download(bytes, filename, mimeType);
   }
 }
-exportButton.onclick = () => { exportDialog.close(); exportModel('stl'); };
-export3mfButton.onclick = () => { exportDialog.close(); exportModel('3mf'); };
+exportButton.onclick = () => exportModel('stl');
+export3mfButton.onclick = () => exportModel('3mf');
 async function openFile(file: File) {
   const revision = ++loadRevision;
   fetchController?.abort();

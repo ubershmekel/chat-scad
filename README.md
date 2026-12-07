@@ -13,8 +13,9 @@ The hosted viewer loads its compiler from OpenSCAD Playground. Compilation runs 
 Drop a `.scad` file into the window, choose **Open .scad**, or open **Sample** to choose an example. The sample links are generated from every `.scad` file in `samples/`. Compilation happens in your browser; your model stays on your device.
 
 - Drag to rotate freely, right-drag to pan, and scroll to zoom.
-- Open **View** for edges, surface grain, and **Animate lights**. Animation defaults to on with a one-minute light orbit.
-- Expand **OpenSCAD source** to edit, then **Render changes** (Ctrl/⌘ + Enter). Open **Export** for STL, colored 3MF, or editable `.scad` source.
+- The bottom panel has **View**, **Source**, **Sample**, and **Export** tabs, leaving the model unobscured.
+- **View** contains **Zoom to fit**, edges, surface grain, and **Animate lights**. Lights animate by default with a one-minute orbit. Toggle **Auto rotate model** to spin the model in the opposite direction; exports keep their original coordinates.
+- Open **Source** to edit, then **Render changes** (Ctrl/⌘ + Enter). Compiler output and errors appear in this tab too. Open **Export** for STL, colored 3MF, or editable `.scad` source.
 - Inside **View**, use **Objects (modules)** to disable a shape definition and all its calls. Click its line number to edit it. The list includes helper and inactive modules; it is a source outline, not a rendered object tree. Source edits reset visibility choices; source downloads and mesh exports include them.
 - Choose [wide_dreidel_v6.scad](samples/wide_dreidel_v6.scad) from **Sample**, then uncheck `handle` or `pyramid` in **View** to hide either part.
 

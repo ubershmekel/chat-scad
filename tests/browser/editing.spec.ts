@@ -1,46 +1,62 @@
 import { test, expect } from '@playwright/test';
-import { exportFile, setViewToggle } from './helpers.js';
+import { exportFile, openViewer, setViewToggle } from './helpers.js';
 import { readFile, readdir } from 'node:fs/promises';
 
 const port = Number(process.env.CHAT_SCAD_TEST_PORT ?? 3000);
 const parts = 'module pyramid() { cube(10); }\nmodule handle() translate([20,0,0]) cube(5);\npyramid(); handle();';
 
-test('toolbar groups controls and defaults animated lighting to on', async ({ page }) => {
+test('bottom tabs keep the canvas unobscured and support keyboard navigation', async ({ page }) => {
   await page.goto('/');
   const toolbar = page.getByRole('navigation', { name: 'Viewer controls' });
-  await expect(toolbar.getByRole('button')).toHaveText(['Sample', 'Fit model', 'Export', 'View']);
+  await expect(toolbar.getByRole('button')).toHaveCount(0);
+  await expect(toolbar.locator('#open-label')).toHaveText('Open .scad');
   await expect(toolbar.getByRole('checkbox')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Export', exact: true })).toBeDisabled();
+  await expect(page.getByRole('tab')).toHaveText(['View', 'Source', 'Sample', 'Export']);
+  await expect(page.getByRole('button', { name: 'Zoom to fit' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Auto rotate model' })).toBeDisabled();
   await page.locator('#file').setInputFiles({ name: 'parts.scad', mimeType: 'text/plain', buffer: Buffer.from(parts) });
   await expect(page.getByRole('status')).toContainText('24 triangles', { timeout: 60_000 });
-  await page.getByRole('button', { name: 'View', exact: true }).click();
-  const view = page.getByRole('dialog', { name: 'View', exact: true });
+  const view = page.getByRole('tabpanel', { name: 'View', exact: true });
   await expect(view.getByRole('checkbox', { name: 'Animate lights', exact: true })).toBeChecked();
   await expect(view.getByRole('checkbox', { name: 'Surface grain', exact: true })).toBeChecked();
   await expect(view.getByRole('checkbox', { name: 'Show edges', exact: true })).toBeChecked();
   await expect(view.getByRole('checkbox', { name: /^Show handle/ })).toBeVisible();
-  await page.screenshot({ path: 'test-results/view-dialog.png' });
-  await page.keyboard.press('Escape');
+  await expect(view.getByRole('button', { name: 'Auto rotate model' })).toHaveAttribute('aria-pressed', 'false');
+  await expect(view.getByRole('button', { name: 'Zoom to fit' })).toBeEnabled();
+  const canvas = await page.locator('canvas').boundingBox();
+  const panel = await page.locator('#bottom-panel').boundingBox();
+  expect(panel!.y).toBeGreaterThanOrEqual(canvas!.y + canvas!.height);
+  await page.screenshot({ path: 'test-results/view-tab.png' });
+  await page.getByRole('tab', { name: 'View', exact: true }).focus();
+  await page.keyboard.press('ArrowRight');
   await expect(view).not.toBeVisible();
-  await expect(page.getByRole('button', { name: 'View', exact: true })).toBeFocused();
-  await page.getByRole('button', { name: 'Export', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: 'Export model' }).getByRole('button')).toHaveText([
-    '✕', 'Export STLGeometry for 3D printing', 'Export 3MFGeometry with face colors', 'Download .scadEditable source with visibility choices',
+  await expect(page.getByRole('tab', { name: 'Source', exact: true })).toBeFocused();
+  await expect(page.getByRole('tabpanel', { name: 'Source', exact: true })).toBeVisible();
+  await expect(page.locator('#source-panel #log-panel')).toBeAttached();
+  await page.keyboard.press('End');
+  await expect(page.getByRole('tabpanel', { name: 'Export', exact: true }).getByRole('button')).toHaveText([
+    'Export STLGeometry for 3D printing', 'Export 3MFGeometry with face colors', 'Download .scadEditable source with visibility choices',
   ]);
-  await page.keyboard.press('Escape');
+  await page.keyboard.press('Home');
+  await expect(view).toBeVisible();
+  expect(await page.locator('canvas').boundingBox()).toEqual(canvas);
+  await expect(page.locator('dialog')).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole('button', { name: 'View', exact: true }).click();
   await expect(view).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.screenshot({ path: 'test-results/view-dialog-mobile.png' });
+  const mobileCanvas = await page.locator('canvas').boundingBox();
+  const mobilePanel = await page.locator('#bottom-panel').boundingBox();
+  expect(mobileCanvas!.height).toBeGreaterThanOrEqual(200);
+  expect(mobilePanel!.y).toBeGreaterThanOrEqual(mobileCanvas!.y + mobileCanvas!.height);
+  await page.screenshot({ path: 'test-results/view-tab-mobile.png' });
 });
 
 for (const base of [`http://localhost:${port}/`, `http://localhost:${port + 2}/chat-scad/`]) {
   test(`Sample lists and serves every repository example at ${base}`, async ({ page }) => {
     const samples = (await readdir(new URL('../../samples/', import.meta.url))).filter(name => /\.scad$/i.test(name)).sort();
     await page.goto(base);
-    await page.getByRole('button', { name: 'Sample', exact: true }).click();
-    const links = page.getByRole('dialog', { name: 'Sample models' }).getByRole('link');
+    await page.getByRole('tab', { name: 'Sample', exact: true }).click();
+    const links = page.getByRole('tabpanel', { name: 'Sample', exact: true }).getByRole('link');
     await expect(links).toHaveText(samples);
     for (const name of samples) {
       await expect(links.filter({ hasText: name })).toHaveAttribute('href', `?open=./${encodeURIComponent(name)}`);
@@ -61,7 +77,7 @@ test('edit, render, toggle modules and download the visible SCAD source', async 
   await expect(page.getByRole('status')).toContainText('24 triangles', { timeout: 60_000 });
   await setViewToggle(page, /^Show handle/, false);
   await expect(page.getByRole('status')).toContainText('12 triangles', { timeout: 60_000 });
-  await page.getByRole('button', { name: 'View', exact: true }).click();
+  await page.getByRole('tab', { name: 'View', exact: true }).click();
   await page.getByRole('button', { name: /^Edit pyramid/ }).click();
   const editor = page.getByRole('textbox', { name: 'OpenSCAD source editor' });
   await expect(editor).toHaveValue(parts);
@@ -73,12 +89,43 @@ test('edit, render, toggle modules and download the visible SCAD source', async 
   const chunks: Buffer[] = [];
   for await (const chunk of stream!) chunks.push(chunk);
   expect(Buffer.concat(chunks).toString()).not.toContain('cube(5)');
+  await page.getByRole('tab', { name: 'Source', exact: true }).click();
   await editor.fill('cube([2,3,4]);');
   await expect(page.getByRole('button', { name: 'Export STL', exact: true, includeHidden: true })).toBeDisabled();
   await expect(page.locator('#modules')).toContainText('No modules defined');
   await editor.press('Control+Enter');
   await expect(page.getByRole('status')).toContainText('12 triangles', { timeout: 60_000 });
   await expect(page.getByRole('button', { name: 'Export STL', exact: true, includeHidden: true })).toBeEnabled();
+});
+
+test('model auto rotation moves with stationary lights, freezes, and preserves exports', async ({ page }) => {
+  await openViewer(page);
+  await page.locator('#file').setInputFiles({ name: 'parts.scad', mimeType: 'text/plain', buffer: Buffer.from(parts) });
+  await expect(page.getByRole('status')).toContainText('24 triangles', { timeout: 60_000 });
+  const downloadStl = async () => {
+    const pending = page.waitForEvent('download');
+    await exportFile(page, 'Export STL');
+    const stream = await (await pending).createReadStream();
+    const chunks: Buffer[] = [];
+    for await (const chunk of stream!) chunks.push(chunk);
+    return Buffer.concat(chunks);
+  };
+  const original = await downloadStl();
+  await page.getByRole('tab', { name: 'View', exact: true }).click();
+  const rotation = page.getByRole('button', { name: 'Auto rotate model' });
+  const status = await page.getByRole('status').innerText();
+  const before = await page.locator('canvas').screenshot();
+  await rotation.click();
+  await expect(rotation).toHaveAttribute('aria-pressed', 'true');
+  await page.waitForTimeout(1000);
+  expect((await page.locator('canvas').screenshot()).equals(before)).toBe(false);
+  await rotation.click();
+  await expect(rotation).toHaveAttribute('aria-pressed', 'false');
+  const frozen = await page.locator('canvas').screenshot();
+  await page.waitForTimeout(300);
+  expect((await page.locator('canvas').screenshot()).equals(frozen)).toBe(true);
+  await expect(page.getByRole('status')).toHaveText(status);
+  expect(await downloadStl()).toEqual(original);
 });
 
 test('dreidel opens from a relative URL under the Pages subpath and its handle can be hidden', async ({ page }) => {

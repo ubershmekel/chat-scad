@@ -31,50 +31,57 @@
       <div class="brand"><img class="brand-logo" src="./logo.svg" alt="" width="56" height="44"><div><strong>OpenSCAD preview</strong><span id="filename">No file selected</span></div></div>
       <nav aria-label="Viewer controls">
         <label class="button" id="open-label">Open .scad<input id="file" type="file" accept=".scad" hidden></label>
-        <button id="sample" type="button" aria-haspopup="dialog" aria-controls="sample-dialog">Sample</button>
-        <button id="fit" type="button" disabled>Fit model</button>
-        <button id="export-menu" type="button" aria-haspopup="dialog" aria-controls="export-dialog" disabled>Export</button>
-        <button id="view" type="button" aria-haspopup="dialog" aria-controls="view-dialog">View</button>
       </nav>
     </header>
     <div id="viewport" aria-label="3D model; drag to rotate, right-drag to pan, scroll to zoom"><div id="drop-overlay" aria-hidden="true" hidden>Drop a .scad file to preview</div></div>
     <div class="statusbar"><span id="status" role="status" aria-live="polite">Drop a .scad file here or choose Open .scad.</span><button id="cancel" type="button" hidden>Cancel</button></div>
-    <p class="hint">Drag to rotate freely · Right-drag to pan · Scroll to zoom</p>
-    <pre id="error" role="alert" hidden></pre>
-    <details id="source-panel">
-      <summary>OpenSCAD source</summary>
-      <div class="editor-actions"><button id="render" type="button" disabled>Render changes</button><span class="panel-hint">Ctrl/⌘ + Enter to render · Download source from Export.</span></div>
-      <textarea id="source" aria-label="OpenSCAD source editor" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Open a file or write OpenSCAD here…"></textarea>
-    </details>
-    <details id="log-panel" hidden><summary>Compiler output</summary><pre id="log"></pre></details>
-    <p class="hint"><a href="./LICENSE.txt">Viewer code: MIT</a> · <a href="./OPENSCAD-COPYING.txt">OpenSCAD: GPL</a> · <a href="https://github.com/ubershmekel/chat-scad">Source &amp; notices</a></p>
-  </main>
-  <dialog id="sample-dialog" aria-labelledby="sample-title">
-    <div class="dialog-heading"><h2 id="sample-title">Sample models</h2><button type="button" data-close aria-label="Close Sample">✕</button></div>
-    <p class="panel-hint">Choose an example to open in the viewer.</p>
-    <ul class="sample-list">__SAMPLE_LINKS__</ul>
-  </dialog>
-  <dialog id="export-dialog" aria-labelledby="export-title">
-    <div class="dialog-heading"><h2 id="export-title">Export model</h2><button type="button" data-close aria-label="Close Export">✕</button></div>
-    <div class="export-options">
-      <button id="export" type="button" aria-label="Export STL" disabled>Export STL<span>Geometry for 3D printing</span></button>
-      <button id="export-3mf" type="button" aria-label="Export 3MF" disabled>Export 3MF<span>Geometry with face colors</span></button>
-      <button id="save-source" type="button" aria-label="Download .scad" disabled>Download .scad<span>Editable source with visibility choices</span></button>
-    </div>
-  </dialog>
-  <dialog id="view-dialog" aria-labelledby="view-title">
-    <div class="dialog-heading"><h2 id="view-title">View</h2><button type="button" data-close aria-label="Close View">✕</button></div>
-    <div class="view-toggles">
-      <label class="button grain-toggle"><input id="edges" type="checkbox" checked> Show edges</label>
-      <label class="button grain-toggle"><input id="grain" type="checkbox" checked> Surface grain</label>
-      <label class="button grain-toggle"><input id="animate-lights" type="checkbox" checked> Animate lights</label>
-    </div>
-    <section id="objects-panel" aria-labelledby="objects-title">
-      <h3 id="objects-title">Objects (modules)</h3>
-      <p class="panel-hint">Modules define reusable shapes. Uncheck one to disable all its calls and recompile. This list includes helpers and inactive modules, not individual rendered objects.</p>
-      <div id="modules">Open a model to see its modules.</div>
+    <section id="bottom-panel" aria-label="Model controls">
+      <div role="tablist" aria-label="Model panels">
+        <button id="view" type="button" role="tab" aria-selected="true" aria-controls="view-panel">View</button>
+        <button id="source-tab" type="button" role="tab" aria-selected="false" aria-controls="source-panel" tabindex="-1">Source</button>
+        <button id="sample" type="button" role="tab" aria-selected="false" aria-controls="sample-panel" tabindex="-1">Sample</button>
+        <button id="export-tab" type="button" role="tab" aria-selected="false" aria-controls="export-panel" tabindex="-1">Export</button>
+      </div>
+      <div class="panel-content">
+        <section id="view-panel" role="tabpanel" aria-labelledby="view" tabindex="0">
+          <div class="view-toggles">
+            <button id="fit" type="button" disabled>Zoom to fit</button>
+            <button id="rotate-model" type="button" aria-pressed="false" disabled>Auto rotate model</button>
+            <label class="button grain-toggle"><input id="edges" type="checkbox" checked> Show edges</label>
+            <label class="button grain-toggle"><input id="grain" type="checkbox" checked> Surface grain</label>
+            <label class="button grain-toggle"><input id="animate-lights" type="checkbox" checked> Animate lights</label>
+          </div>
+          <p class="panel-hint">Drag to rotate freely · Right-drag to pan · Scroll to zoom. Auto rotation turns the model opposite the lights.</p>
+          <section id="objects-panel" aria-labelledby="objects-title">
+            <h3 id="objects-title">Objects (modules)</h3>
+            <p class="panel-hint">Modules define reusable shapes. Uncheck one to disable all its calls and recompile. This list includes helpers and inactive modules, not individual rendered objects.</p>
+            <div id="modules">Open a model to see its modules.</div>
+          </section>
+        </section>
+        <section id="source-panel" role="tabpanel" aria-labelledby="source-tab" tabindex="0" hidden>
+          <h2>OpenSCAD source</h2>
+          <pre id="error" role="alert" hidden></pre>
+          <div class="editor-actions"><button id="render" type="button" disabled>Render changes</button><span class="panel-hint">Ctrl/⌘ + Enter to render · Download source from Export.</span></div>
+          <textarea id="source" aria-label="OpenSCAD source editor" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Open a file or write OpenSCAD here…"></textarea>
+          <details id="log-panel" hidden><summary>Compiler output</summary><pre id="log"></pre></details>
+          <p class="panel-hint"><a href="./LICENSE.txt">Viewer code: MIT</a> · <a href="./OPENSCAD-COPYING.txt">OpenSCAD: GPL</a> · <a href="https://github.com/ubershmekel/chat-scad">Source &amp; notices</a></p>
+        </section>
+        <section id="sample-panel" role="tabpanel" aria-labelledby="sample" tabindex="0" hidden>
+          <h2>Sample models</h2>
+          <p class="panel-hint">Choose an example to open in the viewer.</p>
+          <ul class="sample-list">__SAMPLE_LINKS__</ul>
+        </section>
+        <section id="export-panel" role="tabpanel" aria-labelledby="export-tab" tabindex="0" hidden>
+          <h2>Export model</h2>
+          <div class="export-options">
+            <button id="export" type="button" aria-label="Export STL" disabled>Export STL<span>Geometry for 3D printing</span></button>
+            <button id="export-3mf" type="button" aria-label="Export 3MF" disabled>Export 3MF<span>Geometry with face colors</span></button>
+            <button id="save-source" type="button" aria-label="Download .scad" disabled>Download .scad<span>Editable source with visibility choices</span></button>
+          </div>
+        </section>
+      </div>
     </section>
-  </dialog>
+  </main>
   <script type="module" src="./viewer.js"></script>
 </body>
 </html>

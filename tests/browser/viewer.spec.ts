@@ -54,7 +54,7 @@ test('standalone compiles actual WASM, fits, navigates, and exports STL', async 
   await chooseSample(page);
   await expect(page.getByRole('status')).toContainText('triangles', { timeout: 60_000 });
   await expect(page.locator('canvas')).toBeVisible();
-  await page.getByText('OpenSCAD source', { exact: true }).click();
+  await page.getByRole('tab', { name: 'Source', exact: true }).click();
   await expect(page.locator('#source')).toHaveValue(/difference\(\)/);
   const box = await page.locator('canvas').boundingBox();
   await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
@@ -62,7 +62,8 @@ test('standalone compiles actual WASM, fits, navigates, and exports STL', async 
   await page.mouse.move(box!.x + 70, box!.y + 70, { steps: 10 });
   await page.mouse.up();
   await page.mouse.wheel(0, 100);
-  await page.getByRole('button', { name: 'Fit model' }).click();
+  await page.getByRole('tab', { name: 'View', exact: true }).click();
+  await page.getByRole('button', { name: 'Zoom to fit' }).click();
   const download = page.waitForEvent('download');
   await exportFile(page, 'Export STL');
   const file = await download;
@@ -107,7 +108,7 @@ test('vertical rotation continues through repeated pole crossings', async ({ pag
     if (previous) expect(current.equals(previous)).toBe(false);
     previous = current;
   }
-  await expect(page.getByRole('button', { name: 'Fit model' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Zoom to fit' })).toBeEnabled();
   expect(errors).toEqual([]);
 });
 
@@ -379,7 +380,7 @@ for (const sourceMode of [false, true]) test(`sandboxed host ${sourceMode ? 'por
   await expect.poll(() => page.evaluate(() => (window as unknown as { exports: unknown[] }).exports.length)).toBe(1);
   await exportFile(viewer, 'Export 3MF');
   await expect.poll(() => page.evaluate(() => (window as unknown as { exports: unknown[] }).exports.length)).toBe(2);
-  await viewer.locator('#source-panel summary').click();
+  await viewer.getByRole('tab', { name: 'Source', exact: true }).click();
   await exportFile(viewer, 'Download .scad');
   await expect.poll(() => page.evaluate(() => (window as unknown as { exports: unknown[] }).exports.length)).toBe(3);
   const types = await page.evaluate(() => (window as unknown as { exports: Array<{ contents: Array<{ resource: { mimeType: string } }> }> }).exports.map((item) => item.contents[0].resource.mimeType));
