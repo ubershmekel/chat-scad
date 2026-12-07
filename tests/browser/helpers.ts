@@ -7,14 +7,16 @@ export async function setViewToggle(page: Page | FrameLocator, name: string | Re
 
 export async function openViewer(page: Page, url = '/') {
   await page.goto(url);
-  // Image comparisons need a stationary light rig; the product defaults to on.
-  await setViewToggle(page, 'Animate lights', false);
+  // Image comparisons need a stationary model and lights; both default to on.
+  await setViewToggle(page, 'Auto rotate lights', false);
+  await setViewToggle(page, 'Auto rotate model', false);
 }
 
 export async function chooseSample(page: Page, name = 'bracket.scad') {
   await page.getByRole('tab', { name: 'Sample', exact: true }).click();
   await page.getByRole('tabpanel', { name: 'Sample', exact: true }).getByRole('link', { name, exact: true }).click();
-  await setViewToggle(page, 'Animate lights', false);
+  await setViewToggle(page, 'Auto rotate lights', false);
+  await setViewToggle(page, 'Auto rotate model', false);
 }
 
 export async function exportFile(page: Page | FrameLocator, name: string) {

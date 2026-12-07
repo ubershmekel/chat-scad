@@ -164,12 +164,12 @@ test('lights move slowly when enabled and freeze when disabled', async ({ page }
   await openViewer(page);
   await page.locator('#file').setInputFiles({ name: 'cube.scad', mimeType: 'text/plain', buffer: Buffer.from('cube(10);') });
   await expect(page.getByRole('status')).toContainText('12 triangles', { timeout: 60_000 });
-  await expect(page.getByLabel('Animate lights')).not.toBeChecked();
+  await expect(page.getByLabel('Auto rotate lights')).not.toBeChecked();
   const initial = await page.locator('canvas').screenshot();
-  await setViewToggle(page, 'Animate lights', true);
+  await setViewToggle(page, 'Auto rotate lights', true);
   await page.waitForTimeout(1500);
   expect((await page.locator('canvas').screenshot()).equals(initial)).toBe(false);
-  await setViewToggle(page, 'Animate lights', false);
+  await setViewToggle(page, 'Auto rotate lights', false);
   const frozen = await page.locator('canvas').screenshot();
   await page.waitForTimeout(400);
   expect((await page.locator('canvas').screenshot()).equals(frozen)).toBe(true);

@@ -9,6 +9,7 @@ import { COMPILE_TIMEOUT_MS, MAX_SOURCE_BYTES, safeName } from './shared.js';
 import type { CompileResult } from './shared.js';
 import { applyModuleVisibility, findModules } from './scad-modules.js';
 import type { ScadModule } from './scad-modules.js';
+import { ParamsPanel } from './params-panel.js';
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const viewport = $('#viewport');
@@ -21,7 +22,12 @@ const cancelButton = $<HTMLButtonElement>('#cancel');
 const sourceEditor = $<HTMLTextAreaElement>('#source');
 const renderButton = $<HTMLButtonElement>('#render');
 const saveSourceButton = $<HTMLButtonElement>('#save-source');
-const rotateModelButton = $<HTMLButtonElement>('#rotate-model');
+const rotateModel = $<HTMLInputElement>('#rotate-model');
+const paramsPanel = new ParamsPanel($('#params'), source => {
+  sourceEditor.value = source;
+  refreshModules(true);
+  renderSource();
+});
 const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
 function selectTab(id: string) {
   for (const tab of tabs) {
@@ -80,7 +86,6 @@ const animateLights = $<HTMLInputElement>('#animate-lights');
 const lightOrbitAxis = new THREE.Vector3(0, 0, 1);
 let lightRotation = 0;
 let modelRotation = 0;
-let autoRotateModel = false;
 let lightingRadius = 1;
 let lastFrameTime: number | undefined;
 
@@ -121,11 +126,7 @@ function applyEdges() {
 }
 edgesToggle.onchange = applyEdges;
 animateLights.onchange = () => { needsRender = true; };
-rotateModelButton.onclick = () => {
-  autoRotateModel = !autoRotateModel;
-  rotateModelButton.setAttribute('aria-pressed', String(autoRotateModel));
-  needsRender = true;
-};
+rotateModel.onchange = () => { needsRender = true; };
 
 function positionLights() {
   for (const { light, direction } of sceneLights) {
@@ -258,7 +259,7 @@ function initializeScene() {
         positionLights();
         needsRender = true;
       }
-      if (autoRotateModel) {
+      if (rotateModel.checked) {
         modelRotation = (modelRotation - angle) % (Math.PI * 2);
         mesh.rotation.z = modelRotation;
         renderer!.shadowMap.needsUpdate = true;
@@ -278,7 +279,6 @@ function initializeScene() {
     threeMf = undefined;
     updateExport();
     fitButton.disabled = true;
-    rotateModelButton.disabled = true;
     showError('The graphics context was lost. Reopen the viewer to continue.');
   });
 }
@@ -294,7 +294,6 @@ function clearModel() {
   threeMf = undefined;
   if (renderer) renderer.shadowMap.needsUpdate = true;
   fitButton.disabled = true;
-  rotateModelButton.disabled = true;
   updateExport();
   needsRender = true;
 }
@@ -351,7 +350,6 @@ function renderMesh(data: Extract<CompileResult, { type: 'done' }>) {
   mesh.castShadow = mesh.receiveShadow = true;
   scene.add(mesh);
   fitButton.disabled = false;
-  rotateModelButton.disabled = false;
   fit();
   return positions.count / 3;
 }
@@ -370,10 +368,12 @@ function updateExport() {
   saveSourceButton.disabled = !sourceEditor.value || !canExport || exportPending;
   saveSourceButton.title = exportButton.title;
 }
-function refreshModules() {
+function refreshModules(preserveVisibility = false) {
+  const hiddenIndices = new Set(modules.flatMap((module, index) => hiddenModules.has(module.id) ? [index] : []));
   outlineSource = sourceEditor.value;
   modules = findModules(outlineSource);
   hiddenModules.clear();
+  if (preserveVisibility) modules.forEach((module, index) => { if (hiddenIndices.has(index)) hiddenModules.add(module.id); });
   const list = $('#modules');
   list.replaceChildren();
   if (!modules.length) list.textContent = 'No modules defined. Edit the source to change primitives or other geometry.';
@@ -383,7 +383,7 @@ function refreshModules() {
     const label = document.createElement('label');
     const toggle = document.createElement('input');
     toggle.type = 'checkbox';
-    toggle.checked = true;
+    toggle.checked = !hiddenModules.has(module.id);
     toggle.setAttribute('aria-label', `Show ${module.name} (line ${module.line})`);
     label.append(toggle, document.createTextNode(` ${module.name}`));
     toggle.onchange = () => {
@@ -412,6 +412,7 @@ function loadSource(source: string, fileName: string) {
   name = safeName(fileName);
   $('#filename').textContent = name;
   refreshModules();
+  paramsPanel.setSource(source);
   renderSource();
 }
 
@@ -480,6 +481,7 @@ sourceEditor.oninput = () => {
   errorBox.hidden = true;
   // Source offsets may have moved, so do not reuse visibility ranges after edits.
   refreshModules();
+  paramsPanel.setSource(sourceEditor.value);
   renderButton.disabled = !sourceEditor.value;
   updateExport();
   status.textContent = 'Source changed. Render changes to update the model.';
@@ -534,6 +536,7 @@ async function openFile(file: File) {
     if (revision === loadRevision) loadSource(source, file.name);
   } catch (error) { if (revision === loadRevision) { status.textContent = 'Could not open file.'; showError(error); } }
 }
+$('#open-file').onclick = () => $<HTMLInputElement>('#file').click();
 $<HTMLInputElement>('#file').onchange = async (event) => {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
@@ -611,7 +614,7 @@ async function openUrl(value: string) {
   } finally { clearTimeout(timeout); }
 }
 if (embedded) {
-  $('#open-label').hidden = true;
+  $('#open-file').hidden = true;
   $('#sample').hidden = true;
   status.textContent = 'Waiting for selected file…';
   window.addEventListener('message', ({ source, origin, data }) => {
@@ -628,6 +631,7 @@ if (embedded) {
       stopWorker(); clearModel(); errorBox.hidden = true;
       sourceEditor.value = '';
       refreshModules();
+      paramsPanel.setSource('');
       renderButton.disabled = saveSourceButton.disabled = true;
       updateExport();
       $('#log-panel').hidden = true;
@@ -643,7 +647,15 @@ else {
   const open = new URLSearchParams(location.search).get('open');
   if (open) void openUrl(open);
 }
-window.addEventListener('pagehide', () => {
+window.addEventListener('pageshow', event => {
+  if (!event.persisted) return;
+  lastFrameTime = undefined;
+  needsRender = true;
+  controls?.handleResize();
+  if (renderer) renderer.shadowMap.needsUpdate = true;
+});
+window.addEventListener('pagehide', event => {
+  if (event.persisted) return; // A cached page resumes with its scene and controls intact.
   fetchController?.abort();
   stopWorker(); controls?.dispose(); renderer?.setAnimationLoop(null);
   composer?.passes.forEach((pass) => pass.dispose());

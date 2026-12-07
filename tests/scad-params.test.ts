@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { test } from 'node:test';
+import { findParameters, replaceParameter, scaleParameter } from '../src/scad-params.js';
+
+test('finds top-level variables without listing scoped assignments or comment/string contents', () => {
+  const source = `// fake = 9;
+include <settings.scad>
+use <library.scad>
+width = 20; enabled = true;
+module body(local=10) { hidden=5; cube(hidden); }
+function f(x=1) = let(n=2) x+n;
+module simple(x=1) translate([x,0,0]) cube(x);
+for(i=[0:2]) { hidden=3; cube(i); }
+if (true) { hidden=4; } else { hidden=6; }
+label = "not_a_param=1; // ] }";
+vector = [for(i=[0:2]) i*2];
+derived = width / 2;
+$fn = 48; negative = - .25; exponent = 1e-3;`;
+  const params = findParameters(source);
+  assert.deepEqual(params.map(param => param.name), ['width', 'enabled', 'label', 'vector', 'derived', '$fn', 'negative', 'exponent']);
+  assert.deepEqual(params.map(param => param.kind), ['number', 'boolean', 'string', 'expression', 'expression', 'number', 'number', 'number']);
+  assert.equal(params[0].line, 4);
+  assert.equal(params[6].value, -0.25);
+  assert.equal(params[7].value, 0.001);
+});
+
+test('string suggestions support bare and quoted options and escaped text', () => {
+  const params = findParameters('part = "plate"; // [plate,pyramid,handle]\nlabel = "a\\\"b"; // ["a,b", "quoted\\\"value", plain]');
+  assert.equal(params[0].kind, 'string');
+  assert.deepEqual(params[0].kind === 'string' && params[0].options, ['plate', 'pyramid', 'handle']);
+  assert.equal(params[1].value, 'a"b');
+  assert.deepEqual(params[1].kind === 'string' && params[1].options, ['a,b', 'quoted"value', 'plain']);
+  const edited = replaceParameter('name = "old"; // keep this', findParameters('name = "old"; // keep this')[0], 'quote" slash\\\nnew');
+  assert.equal(findParameters(edited)[0].value, 'quote" slash\\\nnew');
+  assert.ok(edited.endsWith('; // keep this'));
+});
+
+test('updates only the value, reparses shifted offsets, and preserves other code and comments', () => {
+  let source = 'width = 20; // dimensions\npart = "plate"; // [plate,pyramid]\ncoords = [1,2,3];\ncube(width);';
+  source = replaceParameter(source, findParameters(source)[0], 123.5);
+  source = replaceParameter(source, findParameters(source)[1], 'pyramid');
+  source = replaceParameter(source, findParameters(source)[2], '[2, 3, 4]');
+  assert.equal(source, 'width = 123.5; // dimensions\npart = "pyramid"; // [plate,pyramid]\ncoords = [2, 3, 4];\ncube(width);');
+  assert.throws(() => replaceParameter(source, findParameters(source)[0], Infinity), /finite/);
+  assert.throws(() => replaceParameter(source, findParameters(source)[2], '[1, 2'), /balanced/);
+  assert.throws(() => replaceParameter(source, findParameters(source)[2], '1; injected = 2'), /balanced/);
+});
+
+test('numeric scaling has a centered 1x and handles fractions, negatives and zero', () => {
+  for (const value of [150, -2.5, 0, 0.02]) {
+    assert.equal(scaleParameter(value, -1), value * 0.5);
+    assert.equal(scaleParameter(value, 0), value);
+    assert.equal(scaleParameter(value, 1), value * 2);
+  }
+});
+
+test('dreidel exposes the part options, every top-level assignment, and arrays', async () => {
+  const source = await readFile(new URL('../samples/wide_dreidel_v6.scad', import.meta.url), 'utf8');
+  const params = findParameters(source);
+  assert.deepEqual(params[0].kind === 'string' && params[0].options, ['plate', 'pyramid', 'handle', 'handle_upright', 'assembled', 'fit_tests']);
+  for (const name of ['base_width', 'stem_height', '$fn', 'eps', 'glyphs']) assert.ok(params.some(param => param.name === name));
+  assert.ok(!params.some(param => param.name === 'x'));
+  assert.equal(params.find(param => param.name === 'glyphs')?.kind, 'expression');
+});

@@ -30,7 +30,8 @@
     <header>
       <div class="brand"><img class="brand-logo" src="./logo.svg" alt="" width="56" height="44"><div><strong>OpenSCAD preview</strong><span id="filename">No file selected</span></div></div>
       <nav aria-label="Viewer controls">
-        <label class="button" id="open-label">Open .scad<input id="file" type="file" accept=".scad" hidden></label>
+        <button id="open-file" type="button">Open .scad</button>
+        <input id="file" type="file" accept=".scad" aria-label="Open SCAD file" hidden>
       </nav>
     </header>
     <div id="viewport" aria-label="3D model; drag to rotate, right-drag to pan, scroll to zoom"><div id="drop-overlay" aria-hidden="true" hidden>Drop a .scad file to preview</div></div>
@@ -38,6 +39,7 @@
     <section id="bottom-panel" aria-label="Model controls">
       <div role="tablist" aria-label="Model panels">
         <button id="view" type="button" role="tab" aria-selected="true" aria-controls="view-panel">View</button>
+        <button id="params-tab" type="button" role="tab" aria-selected="false" aria-controls="params-panel" tabindex="-1">Params</button>
         <button id="source-tab" type="button" role="tab" aria-selected="false" aria-controls="source-panel" tabindex="-1">Source</button>
         <button id="sample" type="button" role="tab" aria-selected="false" aria-controls="sample-panel" tabindex="-1">Sample</button>
         <button id="export-tab" type="button" role="tab" aria-selected="false" aria-controls="export-panel" tabindex="-1">Export</button>
@@ -46,10 +48,14 @@
         <section id="view-panel" role="tabpanel" aria-labelledby="view" tabindex="0">
           <div class="view-toggles">
             <button id="fit" type="button" disabled>Zoom to fit</button>
-            <button id="rotate-model" type="button" aria-pressed="false" disabled>Auto rotate model</button>
-            <label class="button grain-toggle"><input id="edges" type="checkbox" checked> Show edges</label>
-            <label class="button grain-toggle"><input id="grain" type="checkbox" checked> Surface grain</label>
-            <label class="button grain-toggle"><input id="animate-lights" type="checkbox" checked> Animate lights</label>
+            <fieldset class="view-settings"><legend>Animation</legend>
+              <label><input id="rotate-model" type="checkbox" checked> Auto rotate model</label>
+              <label><input id="animate-lights" type="checkbox" checked> Auto rotate lights</label>
+            </fieldset>
+            <fieldset class="view-settings"><legend>Appearance</legend>
+              <label><input id="edges" type="checkbox" checked> Show edges</label>
+              <label><input id="grain" type="checkbox" checked> Surface grain</label>
+            </fieldset>
           </div>
           <p class="panel-hint">Drag to rotate freely · Right-drag to pan · Scroll to zoom. Auto rotation turns the model opposite the lights.</p>
           <section id="objects-panel" aria-labelledby="objects-title">
@@ -57,6 +63,11 @@
             <p class="panel-hint">Modules define reusable shapes. Uncheck one to disable all its calls and recompile. This list includes helpers and inactive modules, not individual rendered objects.</p>
             <div id="modules">Open a model to see its modules.</div>
           </section>
+        </section>
+        <section id="params-panel" role="tabpanel" aria-labelledby="params-tab" tabindex="0" hidden>
+          <h2>Parameters</h2>
+          <p class="panel-hint" id="params-help">Edit top-level variables. Changes render on Enter or when you leave a field. Release a slider to apply its value and recenter at 1×. Arrays and expressions use OpenSCAD syntax.</p>
+          <div id="params" aria-describedby="params-help">Open a model to see its parameters.</div>
         </section>
         <section id="source-panel" role="tabpanel" aria-labelledby="source-tab" tabindex="0" hidden>
           <h2>OpenSCAD source</h2>
