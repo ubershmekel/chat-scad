@@ -14,8 +14,12 @@ Drop a `.scad` file into the window, choose **Open .scad**, or click **Sample**.
 
 - Drag to rotate freely, right-drag to pan, and scroll to zoom.
 - Inspect details with colored faces, shadows, outlines, and optional surface grain.
-- Turn on **Animate lights** to watch the lighting move slowly around the model.
-- Export STL or colored 3MF, and expand the source panel to inspect the code.
+- Turn on **Animate lights** for a one-minute light orbit.
+- Expand **OpenSCAD source** to edit, then **Render changes** (Ctrl/⌘ + Enter). Download your edited `.scad`, or export STL or colored 3MF.
+- Use **Objects (modules)** to disable a shape definition and all its calls. Click its line number to edit it. The list includes helper and inactive modules; it is a source outline, not a rendered object tree. Source edits reset visibility choices; source downloads and mesh exports include them.
+- Click **Dreidel** for [wide_dreidel_v6.scad](samples/wide_dreidel_v6.scad). Uncheck `handle` or `pyramid` to hide either part.
+
+Open a URL directly with `?open=./wide_dreidel_v6.scad` or `?open=https%3A%2F%2Fexample.com%2Fmodel.scad`. Relative URLs resolve from the viewer page (including its hosting subpath). Absolute HTTP(S) URLs must return raw SCAD and allow browser CORS requests; no credentials are sent. Source downloads are limited to 2 MiB. For example: [open the dreidel in the web viewer](https://ubershmekel.github.io/chat-scad/?open=./wide_dreidel_v6.scad).
 
 Use self-contained 3D models; external libraries, fonts, and imported files aren't included yet.
 

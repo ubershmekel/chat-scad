@@ -66,11 +66,12 @@ const assets: Record<string, [string, string]> = {
   '/openscad.js': ['openscad.js', 'text/javascript; charset=utf-8'],
   '/openscad.wasm': ['openscad.wasm', 'application/wasm'],
   '/bracket.scad': ['bracket.scad', 'text/plain; charset=utf-8'],
+  '/wide_dreidel_v6.scad': ['wide_dreidel_v6.scad', 'text/plain; charset=utf-8'],
   '/OPENSCAD-COPYING.txt': ['OPENSCAD-COPYING.txt', 'text/plain; charset=utf-8'],
   '/LICENSE.txt': ['LICENSE.txt', 'text/plain; charset=utf-8'],
   '/THIRD_PARTY_NOTICES.md': ['THIRD_PARTY_NOTICES.md', 'text/plain; charset=utf-8'],
 };
-const csp = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'";
+const csp = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' https: http:; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'";
 
 createServer(async (req, res) => {
   try {

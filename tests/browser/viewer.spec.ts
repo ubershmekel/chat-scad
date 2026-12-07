@@ -54,7 +54,7 @@ test('standalone compiles actual WASM, fits, navigates, and exports STL', async 
   await expect(page.getByRole('status')).toContainText('triangles', { timeout: 60_000 });
   await expect(page.locator('canvas')).toBeVisible();
   await page.getByText('OpenSCAD source', { exact: true }).click();
-  await expect(page.locator('#source')).toContainText('difference()');
+  await expect(page.locator('#source')).toHaveValue(/difference\(\)/);
   const box = await page.locator('canvas').boundingBox();
   await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
   await page.mouse.down();
@@ -378,8 +378,11 @@ for (const sourceMode of [false, true]) test(`sandboxed host ${sourceMode ? 'por
   await expect.poll(() => page.evaluate(() => (window as unknown as { exports: unknown[] }).exports.length)).toBe(1);
   await viewer.getByRole('button', { name: 'Export 3MF' }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { exports: unknown[] }).exports.length)).toBe(2);
+  await viewer.locator('#source-panel summary').click();
+  await viewer.getByRole('button', { name: 'Download .scad' }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { exports: unknown[] }).exports.length)).toBe(3);
   const types = await page.evaluate(() => (window as unknown as { exports: Array<{ contents: Array<{ resource: { mimeType: string } }> }> }).exports.map((item) => item.contents[0].resource.mimeType));
-  expect(types).toEqual(['model/stl', 'model/3mf']);
+  expect(types).toEqual(['model/stl', 'model/3mf', 'text/plain']);
   const reads = await page.evaluate(() => (window as unknown as { reads: unknown[] }).reads);
   expect(reads).toEqual(sourceMode ? [] : [{ uri: 'opaque://selected-file', _meta: { 'openai/resource': { representation: 'text' } } }]);
   await page.screenshot({ path: `test-results/${sourceMode ? 'portable' : 'host'}-preview.png` });

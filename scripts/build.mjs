@@ -12,8 +12,7 @@ if (!siteUrl.pathname.endsWith('/')) siteUrl.pathname += '/';
 let viewerHtml = (await readFile('src/viewer.html', 'utf8')).replaceAll('__SITE_URL__', siteUrl.href.replaceAll('&', '&amp;').replaceAll('"', '&quot;'));
 if (pages) {
   viewerHtml = viewerHtml
-    .replace("script-src 'self' 'wasm-unsafe-eval'", "script-src 'self' blob: 'wasm-unsafe-eval'")
-    .replace("connect-src 'self';", "connect-src 'self' https://openscad.ochafik.com;");
+    .replace("script-src 'self' 'wasm-unsafe-eval'", "script-src 'self' blob: 'wasm-unsafe-eval'");
 }
 
 await mkdir(publicDir, { recursive: true });
@@ -42,6 +41,7 @@ await Promise.all([
   cp('LICENSE', `${publicDir}/LICENSE.txt`),
   cp('THIRD_PARTY_NOTICES.md', `${publicDir}/THIRD_PARTY_NOTICES.md`),
   cp('samples/bracket.scad', `${publicDir}/bracket.scad`),
+  cp('samples/wide_dreidel_v6.scad', `${publicDir}/wide_dreidel_v6.scad`),
 ]);
 if (!pages) {
 const js = (await readFile('dist/bridge.js', 'utf8')).replace(/<\/script/gi, '<\\/script');

@@ -7,6 +7,8 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { COMPILE_TIMEOUT_MS, MAX_SOURCE_BYTES, safeName } from './shared.js';
 import type { CompileResult } from './shared.js';
+import { applyModuleVisibility, findModules } from './scad-modules.js';
+import type { ScadModule } from './scad-modules.js';
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const viewport = $('#viewport');
@@ -16,6 +18,13 @@ const exportButton = $<HTMLButtonElement>('#export');
 const export3mfButton = $<HTMLButtonElement>('#export-3mf');
 const fitButton = $<HTMLButtonElement>('#fit');
 const cancelButton = $<HTMLButtonElement>('#cancel');
+const sourceEditor = $<HTMLTextAreaElement>('#source');
+const renderButton = $<HTMLButtonElement>('#render');
+const saveSourceButton = $<HTMLButtonElement>('#save-source');
+let modules: ScadModule[] = [];
+const hiddenModules = new Set<number>();
+let outlineSource = '';
+let fetchController: AbortController | undefined;
 const embedded = new URLSearchParams(location.search).has('embedded');
 const channel = location.hash.slice(1);
 let parentOrigin: string | undefined;
@@ -208,7 +217,7 @@ function initializeScene() {
     const elapsed = lastFrameTime == null ? 0 : Math.min(Math.max((time - lastFrameTime) / 1000, 0), 0.1);
     lastFrameTime = time;
     if (animateLights.checked && mesh && document.visibilityState === 'visible') {
-      lightRotation = (lightRotation + elapsed * Math.PI * 2 / 180) % (Math.PI * 2);
+      lightRotation = (lightRotation + elapsed * Math.PI * 2 / 60) % (Math.PI * 2);
       positionLights();
       needsRender = true;
     }
@@ -310,16 +319,70 @@ function updateExport() {
   export3mfButton.disabled = !threeMf || !canExport || exportPending;
   exportButton.title = canExport ? '' : 'This host does not support file downloads. Use the standalone viewer to export.';
   export3mfButton.title = exportButton.title;
+  saveSourceButton.disabled = !sourceEditor.value || !canExport || exportPending;
+  saveSourceButton.title = exportButton.title;
 }
-function compile(source: string, fileName: string) {
+function refreshModules() {
+  outlineSource = sourceEditor.value;
+  modules = findModules(outlineSource);
+  hiddenModules.clear();
+  const list = $('#modules');
+  list.replaceChildren();
+  if (!modules.length) list.textContent = 'No modules defined. Edit the source to change primitives or other geometry.';
+  for (const module of modules) {
+    const row = document.createElement('div');
+    row.className = 'module-row';
+    const label = document.createElement('label');
+    const toggle = document.createElement('input');
+    toggle.type = 'checkbox';
+    toggle.checked = true;
+    toggle.setAttribute('aria-label', `Show ${module.name} (line ${module.line})`);
+    label.append(toggle, document.createTextNode(` ${module.name}`));
+    toggle.onchange = () => {
+      if (toggle.checked) hiddenModules.delete(module.id);
+      else hiddenModules.add(module.id);
+      renderSource();
+    };
+    const location = document.createElement('button');
+    location.type = 'button';
+    location.className = 'module-location';
+    location.textContent = `line ${module.line}`;
+    location.setAttribute('aria-label', `Edit ${module.name} at line ${module.line}`);
+    location.onclick = () => {
+      $<HTMLDetailsElement>('#source-panel').open = true;
+      sourceEditor.focus();
+      sourceEditor.setSelectionRange(module.start, module.bodyStart);
+      sourceEditor.scrollTop = (module.line - 1) * parseFloat(getComputedStyle(sourceEditor).lineHeight);
+    };
+    row.append(label, location);
+    list.append(row);
+  }
+}
+
+function loadSource(source: string, fileName: string) {
+  sourceEditor.value = source;
+  name = safeName(fileName);
+  $('#filename').textContent = name;
+  refreshModules();
+  renderSource();
+}
+
+function renderSource() {
+  ++loadRevision;
+  fetchController?.abort();
+  if (sourceEditor.value !== outlineSource) refreshModules();
+  renderButton.disabled = !sourceEditor.value;
+  $('#filename').textContent = name;
+  updateExport();
+  compile(applyModuleVisibility(sourceEditor.value, modules, hiddenModules));
+}
+
+function compile(source: string) {
   stopWorker();
   clearModel();
   errorBox.hidden = true;
   $('#log-panel').hidden = true;
-  name = safeName(fileName);
-  $('#filename').textContent = name;
-  $('#source').textContent = source;
-  if (new TextEncoder().encode(source).length > MAX_SOURCE_BYTES) { showError('Source exceeds the 2 MiB limit.'); return; }
+  if (new TextEncoder().encode(source).length > MAX_SOURCE_BYTES) { status.textContent = 'Source too large.'; showError('Source exceeds the 2 MiB limit.'); return; }
   if (!renderer) { showError('WebGL is unavailable. Enable hardware acceleration and reopen the viewer.'); return; }
   status.textContent = 'Starting compiler…';
   const started = performance.now();
@@ -359,7 +422,42 @@ function compile(source: string, fileName: string) {
 }
 
 fitButton.onclick = fit;
-cancelButton.onclick = () => { stopWorker(); status.textContent = 'Compilation cancelled.'; };
+cancelButton.onclick = () => { ++loadRevision; fetchController?.abort(); stopWorker(); status.textContent = 'Compilation cancelled.'; };
+renderButton.onclick = renderSource;
+sourceEditor.oninput = () => {
+  ++loadRevision;
+  fetchController?.abort();
+  stopWorker();
+  clearModel();
+  errorBox.hidden = true;
+  // Source offsets may have moved, so do not reuse visibility ranges after edits.
+  refreshModules();
+  renderButton.disabled = !sourceEditor.value;
+  updateExport();
+  status.textContent = 'Source changed. Render changes to update the model.';
+};
+sourceEditor.onkeydown = (event) => {
+  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); renderSource(); }
+};
+function download(bytes: BlobPart, filename: string, mimeType: string) {
+  const url = URL.createObjectURL(new Blob([bytes], { type: mimeType }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+saveSourceButton.onclick = () => {
+  const source = applyModuleVisibility(sourceEditor.value, modules, hiddenModules);
+  if (new TextEncoder().encode(source).length > MAX_SOURCE_BYTES) { showError('Source exceeds the 2 MiB limit.'); return; }
+  if (embedded) {
+    if (exportPending || !canExport) return;
+    exportPending = true;
+    updateExport();
+    const bytes = new TextEncoder().encode(source).buffer;
+    send({ type: 'export', bytes, mimeType: 'text/plain', name }, [bytes]);
+  } else download(source, name, 'text/plain');
+};
 function exportModel(format: 'stl' | '3mf') {
   const bytes = format === 'stl' ? stl : threeMf;
   if (!bytes || exportPending) return;
@@ -372,24 +470,20 @@ function exportModel(format: 'stl' | '3mf') {
     const copy = bytes.slice(0);
     send({ type: 'export', bytes: copy, mimeType, name: filename }, [copy]);
   } else {
-    const url = URL.createObjectURL(new Blob([bytes], { type: mimeType }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    download(bytes, filename, mimeType);
   }
 }
 exportButton.onclick = () => exportModel('stl');
 export3mfButton.onclick = () => exportModel('3mf');
 async function openFile(file: File) {
   const revision = ++loadRevision;
+  fetchController?.abort();
   stopWorker(); clearModel();
   try {
     if (!/\.scad$/i.test(file.name)) throw new Error('Choose an OpenSCAD .scad file.');
     if (file.size > MAX_SOURCE_BYTES) throw new Error('Source exceeds the 2 MiB limit.');
     const source = await file.text();
-    if (revision === loadRevision) compile(source, file.name);
+    if (revision === loadRevision) loadSource(source, file.name);
   } catch (error) { if (revision === loadRevision) { status.textContent = 'Could not open file.'; showError(error); } }
 }
 $<HTMLInputElement>('#file').onchange = async (event) => {
@@ -428,25 +522,58 @@ if (!embedded) {
   });
   window.addEventListener('blur', resetDrag);
 }
-$('#sample').onclick = async () => {
+async function openUrl(value: string) {
   const revision = ++loadRevision;
+  fetchController?.abort();
+  const controller = new AbortController();
+  fetchController = controller;
   stopWorker(); clearModel();
+  errorBox.hidden = true;
+  status.textContent = 'Fetching OpenSCAD source…';
+  cancelButton.hidden = false;
+  const timeout = window.setTimeout(() => controller.abort(), 30_000);
   try {
-    const response = await fetch(new URL('./bracket.scad', import.meta.url));
-    if (!response.ok) throw new Error(`Sample could not load: HTTP ${response.status}`);
-    const source = await response.text();
-    if (revision === loadRevision) compile(source, 'bracket.scad');
-  } catch (error) { if (revision === loadRevision) showError(error); }
-};
+    const url = new URL(value, location.href);
+    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) throw new Error('Use an HTTP(S) URL without credentials.');
+    const response = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: controller.signal });
+    if (!response.ok) throw new Error(`Source could not load: HTTP ${response.status}`);
+    if (Number(response.headers.get('content-length')) > MAX_SOURCE_BYTES) throw new Error('Source exceeds the 2 MiB limit.');
+    const reader = response.body?.getReader();
+    if (!reader) throw new Error('The URL returned no source.');
+    const chunks: Uint8Array<ArrayBuffer>[] = [];
+    let size = 0;
+    while (true) {
+      const { value: chunk, done } = await reader.read();
+      if (done) break;
+      size += chunk.byteLength;
+      if (size > MAX_SOURCE_BYTES) { await reader.cancel(); throw new Error('Source exceeds the 2 MiB limit.'); }
+      chunks.push(chunk);
+    }
+    const source = await new Blob(chunks).text();
+    let filename = url.pathname.split('/').pop() || 'model.scad';
+    try { filename = decodeURIComponent(filename); } catch { /* Keep malformed URL escapes literal. */ }
+    if (!/\.scad$/i.test(filename)) filename += '.scad';
+    if (revision === loadRevision) loadSource(source, filename);
+  } catch (error) {
+    if (revision === loadRevision) {
+      cancelButton.hidden = true;
+      status.textContent = 'Could not open URL.';
+      showError(controller.signal.aborted ? 'Source download timed out.' : `${error instanceof Error ? error.message : error} Cross-origin URLs must allow CORS and return raw SCAD source.`);
+    }
+  } finally { clearTimeout(timeout); }
+}
+$('#sample').onclick = () => { void openUrl('./bracket.scad'); };
+$('#dreidel').onclick = () => { void openUrl('./wide_dreidel_v6.scad'); };
 if (embedded) {
   $('#open-label').hidden = true;
   $('#sample').hidden = true;
+  $('#dreidel').hidden = true;
   status.textContent = 'Waiting for selected file…';
   window.addEventListener('message', ({ source, origin, data }) => {
     if (source !== window.parent || data?.channel !== channel) return;
     if (parentOrigin != null && origin !== parentOrigin) return;
     parentOrigin = origin;
-    if (data.type === 'source' && typeof data.source === 'string' && typeof data.name === 'string') compile(data.source, data.name);
+    if (data.type === 'source' && typeof data.source === 'string' && typeof data.name === 'string') loadSource(data.source, data.name);
     else if (data.type === 'capabilities') { canExport = data.export === true; updateExport(); }
     else if (data.type === 'export-result') {
       exportPending = false;
@@ -454,7 +581,9 @@ if (embedded) {
       if (data.error) showError(data.error);
     } else if (data.type === 'loading') {
       stopWorker(); clearModel(); errorBox.hidden = true;
-      $('#source').textContent = '';
+      sourceEditor.value = '';
+      refreshModules();
+      renderButton.disabled = saveSourceButton.disabled = true;
       $('#log-panel').hidden = true;
       $('#filename').textContent = safeName(data.name);
       status.textContent = 'Reading selected file…';
@@ -464,7 +593,12 @@ if (embedded) {
 try { initializeScene(); }
 catch (error) { showError(`3D graphics are unavailable: ${error instanceof Error ? error.message : error}`); }
 if (embedded) send({ type: 'ready' });
+else {
+  const open = new URLSearchParams(location.search).get('open');
+  if (open) void openUrl(open);
+}
 window.addEventListener('pagehide', () => {
+  fetchController?.abort();
   stopWorker(); controls?.dispose(); renderer?.setAnimationLoop(null);
   composer?.passes.forEach((pass) => pass.dispose());
   composer?.dispose(); grainTexture?.dispose(); renderer?.dispose();

@@ -1,6 +1,6 @@
 import { App } from '@modelcontextprotocol/ext-apps';
 import { OpenAIExtensions, OpenAIFileEntrypointInputSchema } from '@openai/mcp-extensions/app';
-import { decodeResource, MAX_STL_BYTES, safeName, toBase64 } from './shared.js';
+import { decodeResource, MAX_SOURCE_BYTES, MAX_STL_BYTES, safeName, toBase64 } from './shared.js';
 
 const notice = document.querySelector<HTMLParagraphElement>('#notice')!;
 const origin = document.querySelector<HTMLMetaElement>('meta[name="viewer-origin"]')!.content;
@@ -44,7 +44,7 @@ window.addEventListener('message', async (event) => {
     flush();
   } else if (event.data.type === 'export') {
     const { bytes, mimeType, name } = event.data;
-    if (!(bytes instanceof ArrayBuffer) || bytes.byteLength > MAX_STL_BYTES || typeof name !== 'string' || !['model/stl', 'model/3mf'].includes(mimeType)) return;
+    if (!(bytes instanceof ArrayBuffer) || bytes.byteLength > (mimeType === 'text/plain' ? MAX_SOURCE_BYTES : MAX_STL_BYTES) || typeof name !== 'string' || !['model/stl', 'model/3mf', 'text/plain'].includes(mimeType)) return;
     try {
       if (!connected || !app.getHostCapabilities()?.downloadFile) throw new Error('This host does not support file exports. Use the standalone viewer to export.');
       const result = await app.downloadFile({ contents: [{ type: 'resource', resource: {

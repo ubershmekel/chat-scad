@@ -53,7 +53,7 @@ The viewer's response CSP is:
 default-src 'none';
 script-src 'self' 'wasm-unsafe-eval';
 worker-src 'self';
-connect-src 'self';
+connect-src 'self' https: http:;
 style-src 'self';
 img-src 'self' data:;
 base-uri 'none';
@@ -62,7 +62,7 @@ form-action 'none'
 
 The Node/MCP build uses no JavaScript `eval`, blob worker, multithreading, SharedArrayBuffer, or cross-origin compiler fetch. The wrapper's explicit sandbox grants `allow-scripts allow-same-origin` to the child; the host must also allow the relevant ancestor sandbox permissions. Browser sandbox restrictions propagate to descendants, so a host can still prevent this from working. Neither response headers nor HTML can override the host's policy.
 
-The separate standalone **Pages build** fetches the compiler JS and WASM directly from `https://openscad.ochafik.com/`, without bundling them into the published artifact. Its document CSP adds that origin to `connect-src` and `blob:` to `script-src`. `src/upstream-compiler.ts` verifies both SHA-256 hashes before importing the loader blob or instantiating WASM. It passes the verified WASM bytes to the loader, uses anonymous requests with no referrer, and sends no model source upstream. This delivery mode requires internet access and upstream availability; changed files fail closed with a checksum error. The MCP host and its CSP metadata are unchanged.
+The separate standalone **Pages build** fetches the compiler JS and WASM directly from `https://openscad.ochafik.com/`, without bundling them into the published artifact. Its document CSP adds `blob:` to `script-src`. Both builds permit HTTP(S) connections for the standalone `?open=` source loader; cross-origin source fetches still require CORS and omit credentials and referrers. `src/upstream-compiler.ts` verifies both compiler SHA-256 hashes before importing the loader blob or instantiating WASM. It passes the verified WASM bytes to the loader, uses anonymous requests with no referrer, and sends no model source upstream. This delivery mode requires internet access and upstream availability; changed files fail closed with a checksum error. The MCP host and its CSP metadata are unchanged.
 
 Messages validate the exact sending window and a random per-view channel. The wrapper also checks the viewer's exact origin and sends file content only to that origin. The child learns the parent's origin from the first authenticated message. Opaque host origins require `targetOrigin: '*'` on replies; the window/channel checks still bind the exchange. No source is put in iframe URLs, query parameters, or logs.
 

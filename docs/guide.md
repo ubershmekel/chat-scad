@@ -14,7 +14,7 @@ The preview preserves OpenSCAD's face colors, including its default yellow body 
 
 The initial view is a 45° diagonal. Directional lights stay fixed relative to the model as you orbit: a side light separates the upper faces, and a separate lower light reveals underside recesses. Ambient fill is kept low so it does not flatten those differences.
 
-Enable **Animate lights** to rotate the light rig slowly around the model (one revolution every three minutes). The camera stays still. Turn it off to freeze the lights at their current angle; animation pauses in a hidden tab. Fixed lighting is the default.
+Enable **Animate lights** to rotate the light rig around the model (one revolution every minute). The camera stays still. Turn it off to freeze the lights at their current angle; animation pauses in a hidden tab. Fixed lighting is the default.
 
 Deep shadows retain some light, and ambient occlusion has a minimum brightness contribution, so cavity shading does not turn colored recesses completely black.
 
@@ -32,7 +32,11 @@ npm.cmd run setup:wasm
 npm.cmd run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). Drag a `.scad` file onto the page, click **Sample**, or use **Open .scad** to select [samples/bracket.scad](../samples/bracket.scad). Drop one file at a time; the same 2 MiB source limit applies. The model compiles entirely in a browser worker. Expand **OpenSCAD source** to inspect it. **Export STL** downloads the original geometry; **Export 3MF** includes millimeter units and face colors. Both formats keep the original coordinates, and omit preview grain, shading, and light animation. Slicer support for per-face 3MF colors varies; printer/extruder configuration is not included.
+Open [http://localhost:3000](http://localhost:3000). Drag a `.scad` file onto the page, click **Sample** or **Dreidel**, or use **Open .scad**. Drop one file at a time; the same 2 MiB source limit applies. The model compiles entirely in a browser worker. Expand **OpenSCAD source** to edit it, then click **Render changes** or press Ctrl/⌘ + Enter. **Download .scad** saves the edited source with visibility choices applied. **Export STL** downloads the compiled geometry; **Export 3MF** includes millimeter units and face colors. Both formats keep the original coordinates, and omit preview grain, shading, and light animation. Slicer support for per-face 3MF colors varies; printer/extruder configuration is not included.
+
+**Objects (modules)** lists module definitions from the source, including helpers and modules in inactive branches. It is not an evaluated instance tree; functions compute values and are not listed as objects. Uncheck a module to empty its definition and recompile every call to it. For [the dreidel](../samples/wide_dreidel_v6.scad), uncheck `handle` or `pyramid` to omit that part, including calls through its print wrapper. Its original `part = "plate"` setting is preserved; edit it to `"assembled"` or another supported value in the editor. Click a line number to jump to the definition. Editing the source resets visibility choices. Primitives outside modules can be changed directly in the editor. Emptying a module used in a Boolean operation can also change the resulting shape.
+
+Standalone URLs accept `?open=./wide_dreidel_v6.scad` or a URL-encoded absolute HTTP(S) URL. Relative paths resolve against the viewer page, including a GitHub Pages repository subpath. The remote server must serve raw SCAD and allow CORS. Requests omit credentials and referrers, time out after 30 seconds, and enforce the 2 MiB limit while streaming. Includes/imports are not fetched automatically. Embedded viewers continue to receive source from their host and ignore `?open=`.
 
 `setup:wasm` downloads the exact official single-threaded compiler archive used by OpenSCAD Playground, verifies its pinned SHA-256, and installs it in ignored `vendor/`. It needs network access once. The WASM binary is about 9.6 MB uncompressed. The Node build serves it locally; the separate Pages build loads it directly from the upstream Playground as described below.
 
