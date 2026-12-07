@@ -21,6 +21,19 @@ const cancelButton = $<HTMLButtonElement>('#cancel');
 const sourceEditor = $<HTMLTextAreaElement>('#source');
 const renderButton = $<HTMLButtonElement>('#render');
 const saveSourceButton = $<HTMLButtonElement>('#save-source');
+const exportMenuButton = $<HTMLButtonElement>('#export-menu');
+const exportDialog = $<HTMLDialogElement>('#export-dialog');
+const viewDialog = $<HTMLDialogElement>('#view-dialog');
+for (const [buttonId, dialogId] of [['sample', 'sample-dialog'], ['export-menu', 'export-dialog'], ['view', 'view-dialog']]) {
+  const button = $<HTMLButtonElement>(`#${buttonId}`);
+  const dialog = $<HTMLDialogElement>(`#${dialogId}`);
+  button.onclick = () => dialog.showModal();
+  dialog.querySelector<HTMLButtonElement>('[data-close]')!.onclick = () => dialog.close();
+  dialog.addEventListener('click', event => {
+    const bounds = dialog.getBoundingClientRect();
+    if (event.target === dialog && (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom)) dialog.close();
+  });
+}
 let modules: ScadModule[] = [];
 const hiddenModules = new Set<number>();
 let outlineSource = '';
@@ -321,6 +334,8 @@ function updateExport() {
   export3mfButton.title = exportButton.title;
   saveSourceButton.disabled = !sourceEditor.value || !canExport || exportPending;
   saveSourceButton.title = exportButton.title;
+  exportMenuButton.disabled = (!stl && !threeMf && !sourceEditor.value) || !canExport || exportPending;
+  exportMenuButton.title = exportButton.title;
 }
 function refreshModules() {
   outlineSource = sourceEditor.value;
@@ -349,6 +364,7 @@ function refreshModules() {
     location.textContent = `line ${module.line}`;
     location.setAttribute('aria-label', `Edit ${module.name} at line ${module.line}`);
     location.onclick = () => {
+      viewDialog.close();
       $<HTMLDetailsElement>('#source-panel').open = true;
       sourceEditor.focus();
       sourceEditor.setSelectionRange(module.start, module.bodyStart);
@@ -450,6 +466,7 @@ function download(bytes: BlobPart, filename: string, mimeType: string) {
 saveSourceButton.onclick = () => {
   const source = applyModuleVisibility(sourceEditor.value, modules, hiddenModules);
   if (new TextEncoder().encode(source).length > MAX_SOURCE_BYTES) { showError('Source exceeds the 2 MiB limit.'); return; }
+  exportDialog.close();
   if (embedded) {
     if (exportPending || !canExport) return;
     exportPending = true;
@@ -473,8 +490,8 @@ function exportModel(format: 'stl' | '3mf') {
     download(bytes, filename, mimeType);
   }
 }
-exportButton.onclick = () => exportModel('stl');
-export3mfButton.onclick = () => exportModel('3mf');
+exportButton.onclick = () => { exportDialog.close(); exportModel('stl'); };
+export3mfButton.onclick = () => { exportDialog.close(); exportModel('3mf'); };
 async function openFile(file: File) {
   const revision = ++loadRevision;
   fetchController?.abort();
@@ -562,12 +579,9 @@ async function openUrl(value: string) {
     }
   } finally { clearTimeout(timeout); }
 }
-$('#sample').onclick = () => { void openUrl('./bracket.scad'); };
-$('#dreidel').onclick = () => { void openUrl('./wide_dreidel_v6.scad'); };
 if (embedded) {
   $('#open-label').hidden = true;
   $('#sample').hidden = true;
-  $('#dreidel').hidden = true;
   status.textContent = 'Waiting for selected file…';
   window.addEventListener('message', ({ source, origin, data }) => {
     if (source !== window.parent || data?.channel !== channel) return;
@@ -584,6 +598,7 @@ if (embedded) {
       sourceEditor.value = '';
       refreshModules();
       renderButton.disabled = saveSourceButton.disabled = true;
+      updateExport();
       $('#log-panel').hidden = true;
       $('#filename').textContent = safeName(data.name);
       status.textContent = 'Reading selected file…';

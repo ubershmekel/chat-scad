@@ -1,5 +1,5 @@
 import { build } from 'esbuild';
-import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 
 const pages = process.argv.includes('--pages');
 const publicDir = pages ? 'dist/pages' : 'dist/public';
@@ -10,6 +10,11 @@ if (!['http:', 'https:'].includes(siteUrl.protocol) || siteUrl.username || siteU
 }
 if (!siteUrl.pathname.endsWith('/')) siteUrl.pathname += '/';
 let viewerHtml = (await readFile('src/viewer.html', 'utf8')).replaceAll('__SITE_URL__', siteUrl.href.replaceAll('&', '&amp;').replaceAll('"', '&quot;'));
+const sampleFiles = (await readdir('samples', { withFileTypes: true }))
+  .filter(entry => entry.isFile() && /\.scad$/i.test(entry.name)).map(entry => entry.name).sort();
+const escapeHtml = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+viewerHtml = viewerHtml.replace('__SAMPLE_LINKS__', sampleFiles.map(name =>
+  `<li><a href="?open=./${encodeURIComponent(name)}">${escapeHtml(name)}</a></li>`).join('\n'));
 if (pages) {
   viewerHtml = viewerHtml
     .replace("script-src 'self' 'wasm-unsafe-eval'", "script-src 'self' blob: 'wasm-unsafe-eval'");
@@ -40,8 +45,8 @@ await Promise.all([
   cp('licenses/OpenSCAD-COPYING.txt', `${publicDir}/OPENSCAD-COPYING.txt`),
   cp('LICENSE', `${publicDir}/LICENSE.txt`),
   cp('THIRD_PARTY_NOTICES.md', `${publicDir}/THIRD_PARTY_NOTICES.md`),
-  cp('samples/bracket.scad', `${publicDir}/bracket.scad`),
-  cp('samples/wide_dreidel_v6.scad', `${publicDir}/wide_dreidel_v6.scad`),
+  writeFile(`${publicDir}/samples.json`, JSON.stringify(sampleFiles)),
+  ...sampleFiles.map(name => cp(`samples/${name}`, `${publicDir}/${name}`)),
 ]);
 if (!pages) {
 const js = (await readFile('dist/bridge.js', 'utf8')).replace(/<\/script/gi, '<\\/script');

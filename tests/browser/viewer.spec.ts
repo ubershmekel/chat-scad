@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { strFromU8, unzipSync } from 'fflate';
+import { chooseSample, exportFile, openViewer, setViewToggle } from './helpers.js';
 
 const testPort = Number(process.env.CHAT_SCAD_TEST_PORT ?? 3000);
 const testOrigin = `http://localhost:${testPort}`;
@@ -11,8 +12,8 @@ test('Pages artifact compiles and exports under a repository subpath with docume
   page.on('pageerror', error => errors.push(error.message));
   const responses: { path: string; status: number }[] = [];
   page.on('response', response => responses.push({ path: new URL(response.url()).pathname, status: response.status() }));
-  await page.goto(`http://localhost:${testPort + 2}/chat-scad/`);
-  await page.getByRole('button', { name: 'Sample', exact: true }).click();
+  await openViewer(page, `http://localhost:${testPort + 2}/chat-scad/`);
+  await chooseSample(page);
   await expect(page.getByRole('status')).toContainText('triangles', { timeout: 60_000 });
   for (const file of ['viewer.js', 'viewer.css', 'bracket.scad', 'compiler.worker.js']) {
     expect(responses).toContainEqual({ path: `/chat-scad/${file}`, status: 200 });
@@ -22,7 +23,7 @@ test('Pages artifact compiles and exports under a repository subpath with docume
     expect((await page.request.get(`http://localhost:${testPort + 2}/chat-scad/${file}`)).status()).toBe(404);
   }
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export STL', exact: true }).click();
+  await exportFile(page, 'Export STL');
   expect((await download).suggestedFilename()).toBe('bracket.stl');
   expect(errors).toEqual([]);
 });
@@ -49,8 +50,8 @@ async function resource(sourceMode = false) {
 test('standalone compiles actual WASM, fits, navigates, and exports STL', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Sample', exact: true }).click();
+  await openViewer(page);
+  await chooseSample(page);
   await expect(page.getByRole('status')).toContainText('triangles', { timeout: 60_000 });
   await expect(page.locator('canvas')).toBeVisible();
   await page.getByText('OpenSCAD source', { exact: true }).click();
@@ -63,7 +64,7 @@ test('standalone compiles actual WASM, fits, navigates, and exports STL', async 
   await page.mouse.wheel(0, 100);
   await page.getByRole('button', { name: 'Fit model' }).click();
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export STL' }).click();
+  await exportFile(page, 'Export STL');
   const file = await download;
   expect(file.suggestedFilename()).toBe('bracket.stl');
   const stream = await file.createReadStream();
@@ -89,7 +90,7 @@ test('standalone compiles actual WASM, fits, navigates, and exports STL', async 
 test('vertical rotation continues through repeated pole crossings', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('/');
+  await openViewer(page);
   await page.locator('#file').setInputFiles({ name: 'asymmetric.scad', mimeType: 'text/plain', buffer: Buffer.from(
     'color("red") cube([30,20,10]); translate([5,5,10]) color("blue") cube([4,4,8]);',
   ) });
@@ -111,23 +112,23 @@ test('vertical rotation continues through repeated pole crossings', async ({ pag
 });
 
 test('invalid source clears the old export and recovers with another file', async ({ page }) => {
-  await page.goto('/');
+  await openViewer(page);
   await page.locator('#file').setInputFiles({ name: 'bad.scad', mimeType: 'text/plain', buffer: Buffer.from('cube([;') });
   await expect(page.getByRole('alert')).toContainText(/ERROR|Parser error/i, { timeout: 60_000 });
-  await expect(page.getByRole('button', { name: 'Export STL' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Export STL', includeHidden: true })).toBeDisabled();
   await page.locator('#file').setInputFiles({ name: 'cube.scad', mimeType: 'text/plain', buffer: Buffer.from('cube(10);') });
   await expect(page.getByRole('status')).toContainText('12 triangles', { timeout: 60_000 });
   await expect(page.getByRole('alert')).toBeHidden();
 });
 
 test('exports a valid colored 3MF package with original dimensions and shared mesh edges', async ({ page }) => {
-  await page.goto('/');
+  await openViewer(page);
   await page.locator('#file').setInputFiles({ name: 'colored.scad', mimeType: 'text/plain', buffer: Buffer.from(
     'difference() { cube(10); translate([3,3,8]) cube([4,4,3]); }',
   ) });
   await expect(page.getByRole('status')).toContainText('triangles', { timeout: 60_000 });
   const pending = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export 3MF' }).click();
+  await exportFile(page, 'Export 3MF');
   const download = await pending;
   expect(download.suggestedFilename()).toBe('colored.3mf');
   const stream = await download.createReadStream();
@@ -159,15 +160,15 @@ test('exports a valid colored 3MF package with original dimensions and shared me
 test('lights move slowly when enabled and freeze when disabled', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('/');
+  await openViewer(page);
   await page.locator('#file').setInputFiles({ name: 'cube.scad', mimeType: 'text/plain', buffer: Buffer.from('cube(10);') });
   await expect(page.getByRole('status')).toContainText('12 triangles', { timeout: 60_000 });
   await expect(page.getByLabel('Animate lights')).not.toBeChecked();
   const initial = await page.locator('canvas').screenshot();
-  await page.getByLabel('Animate lights').check();
+  await setViewToggle(page, 'Animate lights', true);
   await page.waitForTimeout(1500);
   expect((await page.locator('canvas').screenshot()).equals(initial)).toBe(false);
-  await page.getByLabel('Animate lights').uncheck();
+  await setViewToggle(page, 'Animate lights', false);
   const frozen = await page.locator('canvas').screenshot();
   await page.waitForTimeout(400);
   expect((await page.locator('canvas').screenshot()).equals(frozen)).toBe(true);
@@ -175,7 +176,7 @@ test('lights move slowly when enabled and freeze when disabled', async ({ page }
 });
 
 test('file drops compile locally, show a drop target, and validate the extension', async ({ page }) => {
-  await page.goto('/');
+  await openViewer(page);
   const transfer = await page.evaluateHandle(() => {
     const data = new DataTransfer();
     data.items.add(new File(['cube(10);'], 'dropped.scad', { type: 'text/plain' }));
@@ -188,7 +189,7 @@ test('file drops compile locally, show a drop target, and validate the extension
   await expect(page.locator('#drop-overlay')).toBeHidden();
   await expect(page.locator('#filename')).toHaveText('dropped.scad');
   await expect(page.getByRole('status')).toContainText('12 triangles', { timeout: 60_000 });
-  await expect(page.getByRole('button', { name: 'Export STL' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Export STL', includeHidden: true })).toBeEnabled();
   await transfer.dispose();
 
   const invalid = await page.evaluateHandle(() => {
@@ -198,7 +199,7 @@ test('file drops compile locally, show a drop target, and validate the extension
   });
   await page.locator('canvas').dispatchEvent('drop', { dataTransfer: invalid });
   await expect(page.getByRole('alert')).toContainText('Choose an OpenSCAD .scad file.');
-  await expect(page.getByRole('button', { name: 'Export STL' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Export STL', includeHidden: true })).toBeDisabled();
   await expect(page).toHaveURL(`${testOrigin}/`);
   await invalid.dispose();
 });
@@ -209,7 +210,7 @@ test('half-millimeter bottom recesses are darker than an otherwise identical fla
   page.on('console', (message) => {
     if (message.type() === 'error' && /THREE|WebGL|shader/i.test(message.text())) errors.push(message.text());
   });
-  await page.goto('/');
+  await openViewer(page);
   const load = async (source: string) => {
     await page.locator('#file').setInputFiles({ name: 'recess.scad', mimeType: 'text/plain', buffer: Buffer.from(source) });
     await expect(page.getByRole('status')).toContainText('triangles', { timeout: 60_000 });
@@ -231,7 +232,7 @@ test('half-millimeter bottom recesses are darker than an otherwise identical fla
       return brightness / 25;
     }, Array.from(png));
   };
-  await page.getByLabel('Surface grain').uncheck();
+  await setViewToggle(page, 'Surface grain', false);
   await load('color("white") cube([60,60,10], center=true);');
   const box = (await page.locator('canvas').boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -253,22 +254,22 @@ test('half-millimeter bottom recesses are darker than an otherwise identical fla
 test('surface grain can be switched off without recompiling the model', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('/');
+  await openViewer(page);
   await page.locator('#file').setInputFiles({ name: 'red.scad', mimeType: 'text/plain', buffer: Buffer.from('color("red") cube(10);') });
   await expect(page.getByRole('status')).toContainText('12 triangles', { timeout: 60_000 });
   const status = await page.getByRole('status').innerText();
   const textured = await page.locator('canvas').screenshot();
-  await page.getByLabel('Surface grain').uncheck();
+  await setViewToggle(page, 'Surface grain', false);
   await expect.poll(async () => (await page.locator('canvas').screenshot()).equals(textured)).toBe(false);
   await expect(page.getByRole('status')).toHaveText(status);
-  await expect(page.getByRole('button', { name: 'Export STL' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Export STL', includeHidden: true })).toBeEnabled();
   expect(errors).toEqual([]);
 });
 
 test('45-degree pyramid faces have distinct lighting without outlines or grain', async ({ page }) => {
-  await page.goto('/');
-  await page.getByLabel('Show edges').uncheck();
-  await page.getByLabel('Surface grain').uncheck();
+  await openViewer(page);
+  await setViewToggle(page, 'Show edges', false);
+  await setViewToggle(page, 'Surface grain', false);
   await page.locator('#file').setInputFiles({ name: 'pyramid.scad', mimeType: 'text/plain', buffer: Buffer.from(
     'color("white") hull() { translate([-30,-30,0]) cube([60,60,0.02]); translate([0,0,12]) sphere(r=1, $fn=48); }',
   ) });
@@ -299,14 +300,14 @@ test('rounded pyramid ridges remain outlined inside the model silhouette', async
   page.on('console', (message) => {
     if (message.type() === 'error' && /THREE|WebGL|shader/i.test(message.text())) errors.push(message.text());
   });
-  await page.goto('/');
+  await openViewer(page);
   await page.locator('#file').setInputFiles({ name: 'pyramid.scad', mimeType: 'text/plain', buffer: Buffer.from(
     'hull() { translate([-30,-30,0]) cube([60,60,0.02]); translate([0,0,12]) sphere(r=1, $fn=48); }',
   ) });
   await expect(page.getByRole('status')).toContainText('triangles', { timeout: 60_000 });
-  await page.getByLabel('Show edges').uncheck();
+  await setViewToggle(page, 'Show edges', false);
   const smooth = await page.locator('canvas').screenshot();
-  await page.getByLabel('Show edges').check();
+  await setViewToggle(page, 'Show edges', true);
   const outlined = await page.locator('canvas').screenshot();
   const darkerInteriorPixels = await page.evaluate(async ({ smooth, outlined }) => {
     const sample = async (bytes: number[]) => {
@@ -374,12 +375,12 @@ for (const sourceMode of [false, true]) test(`sandboxed host ${sourceMode ? 'por
   await expect(viewer.getByRole('status')).not.toHaveText('Waiting for selected file…', { timeout: 5000 });
   await expect(viewer.getByRole('status')).toContainText('12 triangles', { timeout: 60_000 });
   await expect(viewer.locator('#filename')).toHaveText('host-cube.scad');
-  await viewer.getByRole('button', { name: 'Export STL' }).click();
+  await exportFile(viewer, 'Export STL');
   await expect.poll(() => page.evaluate(() => (window as unknown as { exports: unknown[] }).exports.length)).toBe(1);
-  await viewer.getByRole('button', { name: 'Export 3MF' }).click();
+  await exportFile(viewer, 'Export 3MF');
   await expect.poll(() => page.evaluate(() => (window as unknown as { exports: unknown[] }).exports.length)).toBe(2);
   await viewer.locator('#source-panel summary').click();
-  await viewer.getByRole('button', { name: 'Download .scad' }).click();
+  await exportFile(viewer, 'Download .scad');
   await expect.poll(() => page.evaluate(() => (window as unknown as { exports: unknown[] }).exports.length)).toBe(3);
   const types = await page.evaluate(() => (window as unknown as { exports: Array<{ contents: Array<{ resource: { mimeType: string } }> }> }).exports.map((item) => item.contents[0].resource.mimeType));
   expect(types).toEqual(['model/stl', 'model/3mf', 'text/plain']);

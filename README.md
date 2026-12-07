@@ -10,14 +10,13 @@ The hosted viewer loads its compiler from OpenSCAD Playground. Compilation runs 
 
 ## Using the viewer
 
-Drop a `.scad` file into the window, choose **Open .scad**, or click **Sample**. Compilation happens in your browser; your model stays on your device.
+Drop a `.scad` file into the window, choose **Open .scad**, or open **Sample** to choose an example. The sample links are generated from every `.scad` file in `samples/`. Compilation happens in your browser; your model stays on your device.
 
 - Drag to rotate freely, right-drag to pan, and scroll to zoom.
-- Inspect details with colored faces, shadows, outlines, and optional surface grain.
-- Turn on **Animate lights** for a one-minute light orbit.
-- Expand **OpenSCAD source** to edit, then **Render changes** (Ctrl/⌘ + Enter). Download your edited `.scad`, or export STL or colored 3MF.
-- Use **Objects (modules)** to disable a shape definition and all its calls. Click its line number to edit it. The list includes helper and inactive modules; it is a source outline, not a rendered object tree. Source edits reset visibility choices; source downloads and mesh exports include them.
-- Click **Dreidel** for [wide_dreidel_v6.scad](samples/wide_dreidel_v6.scad). Uncheck `handle` or `pyramid` to hide either part.
+- Open **View** for edges, surface grain, and **Animate lights**. Animation defaults to on with a one-minute light orbit.
+- Expand **OpenSCAD source** to edit, then **Render changes** (Ctrl/⌘ + Enter). Open **Export** for STL, colored 3MF, or editable `.scad` source.
+- Inside **View**, use **Objects (modules)** to disable a shape definition and all its calls. Click its line number to edit it. The list includes helper and inactive modules; it is a source outline, not a rendered object tree. Source edits reset visibility choices; source downloads and mesh exports include them.
+- Choose [wide_dreidel_v6.scad](samples/wide_dreidel_v6.scad) from **Sample**, then uncheck `handle` or `pyramid` in **View** to hide either part.
 
 Open a URL directly with `?open=./wide_dreidel_v6.scad` or `?open=https%3A%2F%2Fexample.com%2Fmodel.scad`. Relative URLs resolve from the viewer page (including its hosting subpath). Absolute HTTP(S) URLs must return raw SCAD and allow browser CORS requests; no credentials are sent. Source downloads are limited to 2 MiB. For example: [open the dreidel in the web viewer](https://ubershmekel.github.io/chat-scad/?open=./wide_dreidel_v6.scad).
 

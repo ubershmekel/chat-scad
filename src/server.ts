@@ -53,6 +53,7 @@ const mcp = createMcpHandler(() => {
 });
 
 // Explicit static routes: never map a host resource URI to a server file path.
+const sampleFiles = JSON.parse(await readFile(new URL('public/samples.json', base), 'utf8')) as string[];
 const assets: Record<string, [string, string]> = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/viewer.js': ['viewer.js', 'text/javascript; charset=utf-8'],
@@ -65,8 +66,7 @@ const assets: Record<string, [string, string]> = {
   '/compiler.worker.js': ['compiler.worker.js', 'text/javascript; charset=utf-8'],
   '/openscad.js': ['openscad.js', 'text/javascript; charset=utf-8'],
   '/openscad.wasm': ['openscad.wasm', 'application/wasm'],
-  '/bracket.scad': ['bracket.scad', 'text/plain; charset=utf-8'],
-  '/wide_dreidel_v6.scad': ['wide_dreidel_v6.scad', 'text/plain; charset=utf-8'],
+  ...Object.fromEntries(sampleFiles.map(name => [`/${encodeURIComponent(name)}`, [name, 'text/plain; charset=utf-8'] as [string, string]])),
   '/OPENSCAD-COPYING.txt': ['OPENSCAD-COPYING.txt', 'text/plain; charset=utf-8'],
   '/LICENSE.txt': ['LICENSE.txt', 'text/plain; charset=utf-8'],
   '/THIRD_PARTY_NOTICES.md': ['THIRD_PARTY_NOTICES.md', 'text/plain; charset=utf-8'],
