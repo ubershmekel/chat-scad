@@ -126,6 +126,7 @@ function initializeScene() {
     { light: underside, direction: new THREE.Vector3(3, 4, -1.5) });
   for (const { light } of sceneLights) {
     light.castShadow = true;
+    light.shadow.intensity = 0.8; // Keep 20% of direct light in the deepest shadow.
     light.shadow.mapSize.set(2048, 2048);
     light.shadow.bias = -0.0003;
     scene.add(light, light.target);
@@ -136,6 +137,7 @@ function initializeScene() {
   composer = new EffectComposer(renderer, target);
   composer.addPass(new RenderPass(scene, camera));
   cavityShading = new GTAOPass(scene, camera);
+  cavityShading.blendIntensity = 0.75; // Occlusion can darken, but never fully black out, a surface.
   cavityShading.updateGtaoMaterial({ radius: 1, thickness: 2, scale: 3, samples: 32, distanceExponent: 1.5 });
   cavityShading.updatePdMaterial({ radius: 4 });
   composer.addPass(cavityShading);
