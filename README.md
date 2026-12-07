@@ -1,5 +1,7 @@
 # chat-scad
 
+<img src="assets/favicon.svg" width="96" height="96" alt="chat-scad logo: a blue cube between code braces">
+
 A minimal TypeScript plugin that opens `.scad` files in an interactive OpenSCAD viewer inside ChatGPT. It uses the official file extension entrypoint, reads the selected file through the host, compiles with the existing OpenSCAD WebAssembly build, and renders its colored mesh with Three.js.
 
 Includes rotation, panning, zoom, automatic camera fitting, loading/error messages, cancellation, STL/3MF export, and a collapsible source panel. No framework, database, authentication, server-side compiler, or persistent file storage.
@@ -33,6 +35,8 @@ Open [http://localhost:3000](http://localhost:3000). Drag a `.scad` file onto th
 `setup:wasm` downloads the exact official single-threaded compiler archive used by OpenSCAD Playground, verifies its pinned SHA-256, and installs it in ignored `vendor/`. It needs network access once. The WASM binary is about 9.6 MB uncompressed. No CDN is used at runtime.
 
 `dev` builds and starts the server; it does not watch files. After editing TypeScript, HTML, or CSS, stop the server and rerun `npm.cmd run dev`. On other shells, use `npm` in place of `npm.cmd`.
+
+The supplied logo is preserved in `assets/logo.svg` and appears in the header, favicons, touch icon, and social preview. The dark braces sit on a light background so the icon works in dark browser themes. Social metadata uses the GitHub Pages URL by default; set the build-time `SITE_URL` to your site's full URL (including a subpath, if any) before `npm.cmd run build` when hosting elsewhere. To regenerate the checked-in PNG icons and social image after changing the SVG, run `node scripts/generate-icons.mjs` with Google Chrome installed. Normal builds need no browser. `assets/social-preview.png` can also be uploaded in the GitHub repository's social preview settings.
 
 ## Deploy
 

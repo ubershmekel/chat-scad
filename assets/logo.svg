@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="424" height="288" viewBox="14 8 212 144" role="img" aria-label="SCAD Viewer logo">
+  <title>SCAD Viewer</title>
+  <g fill="none" stroke="#15171C" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M66 22H58C48 22 44 28 44 38V62C44 72 38 80 28 80C38 80 44 88 44 98V122C44 132 48 138 58 138H66"/>
+    <path d="M174 22H182C192 22 196 28 196 38V62C196 72 202 80 212 80C202 80 196 88 196 98V122C196 132 192 138 182 138H174"/>
+  </g>
+  <path fill="#4C86F0" d="M120 38L156.37 59L156.37 101L120 122L83.63 101L83.63 59Z"/>
+  <path fill="#8DBBFF" d="M120 80L156.37 59L120 38L83.63 59Z"/>
+  <path fill="#2453C4" d="M120 80L156.37 59L156.37 101L120 122Z"/>
+</svg>

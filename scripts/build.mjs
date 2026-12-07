@@ -1,6 +1,14 @@
 import { build } from 'esbuild';
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 
+// Social crawlers need absolute image URLs; regular assets stay path-relative.
+const siteUrl = new URL(process.env.SITE_URL ?? 'https://ubershmekel.github.io/chat-scad/');
+if (!['http:', 'https:'].includes(siteUrl.protocol) || siteUrl.username || siteUrl.password || siteUrl.search || siteUrl.hash) {
+  throw new Error('SITE_URL must be an HTTP(S) URL without credentials, query, or fragment.');
+}
+if (!siteUrl.pathname.endsWith('/')) siteUrl.pathname += '/';
+const viewerHtml = (await readFile('src/viewer.html', 'utf8')).replaceAll('__SITE_URL__', siteUrl.href.replaceAll('&', '&amp;').replaceAll('"', '&quot;'));
+
 await mkdir('dist/public', { recursive: true });
 try { await readFile('vendor/openscad.wasm'); }
 catch { throw new Error('Missing compiler. Run npm run setup:wasm first.'); }
@@ -13,7 +21,8 @@ await Promise.all([
     format: 'iife', platform: 'browser', target: 'es2022', minify: true }),
   build({ entryPoints: ['src/server.ts'], outfile: 'dist/server.js', bundle: true,
     packages: 'external', format: 'esm', platform: 'node', target: 'node22' }),
-  cp('src/viewer.html', 'dist/public/index.html'),
+  writeFile('dist/public/index.html', viewerHtml),
+  ...['logo.svg', 'favicon.svg', 'favicon-32.png', 'apple-touch-icon.png', 'social-preview.png'].map(name => cp(`assets/${name}`, `dist/public/${name}`)),
   cp('src/viewer.css', 'dist/public/viewer.css'),
   cp('vendor/openscad.js', 'dist/public/openscad.js'),
   cp('vendor/openscad.wasm', 'dist/public/openscad.wasm'),

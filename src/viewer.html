@@ -4,13 +4,31 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
-  <title>OpenSCAD preview</title>
+  <title>chat-scad — OpenSCAD preview</title>
+  <meta name="description" content="Preview OpenSCAD files in your browser. Rotate, inspect, and export STL or 3MF, with client-side compilation.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="chat-scad">
+  <meta property="og:title" content="chat-scad — OpenSCAD preview">
+  <meta property="og:description" content="Preview OpenSCAD files in your browser. Rotate, inspect, and export STL or 3MF.">
+  <meta property="og:url" content="__SITE_URL__">
+  <meta property="og:image" content="__SITE_URL__social-preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="chat-scad: a blue 3D cube between code braces">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="chat-scad — OpenSCAD preview">
+  <meta name="twitter:description" content="Preview OpenSCAD files in your browser. Rotate, inspect, and export STL or 3MF.">
+  <meta name="twitter:image" content="__SITE_URL__social-preview.png">
+  <meta name="twitter:image:alt" content="chat-scad: a blue 3D cube between code braces">
+  <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png">
+  <link rel="icon" type="image/svg+xml" sizes="any" href="./favicon.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
   <link rel="stylesheet" href="./viewer.css">
 </head>
 <body>
   <main>
     <header>
-      <div><strong>OpenSCAD preview</strong><span id="filename">No file selected</span></div>
+      <div class="brand"><img class="brand-logo" src="./logo.svg" alt="" width="56" height="44"><div><strong>OpenSCAD preview</strong><span id="filename">No file selected</span></div></div>
       <nav aria-label="Viewer controls">
         <label class="button" id="open-label">Open .scad<input id="file" type="file" accept=".scad" hidden></label>
         <button id="sample" type="button">Sample</button>

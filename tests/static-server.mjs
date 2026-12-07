@@ -5,7 +5,7 @@ import { readFile, readdir } from 'node:fs/promises';
 
 const root = new URL('../dist/public/', import.meta.url);
 const files = new Set(await readdir(root));
-const mime = { html: 'text/html', js: 'text/javascript', css: 'text/css', wasm: 'application/wasm' };
+const mime = { html: 'text/html', js: 'text/javascript', css: 'text/css', wasm: 'application/wasm', svg: 'image/svg+xml', png: 'image/png' };
 createServer(async (request, response) => {
   const pathname = new URL(request.url, 'http://localhost').pathname;
   const name = pathname === '/chat-scad/' ? 'index.html' : pathname.replace(/^\/chat-scad\//, '');
