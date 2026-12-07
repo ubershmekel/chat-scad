@@ -160,6 +160,71 @@ test('surface grain can be switched off without recompiling the model', async ({
   expect(errors).toEqual([]);
 });
 
+test('45-degree pyramid faces have distinct lighting without outlines or grain', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Show edges').uncheck();
+  await page.getByLabel('Surface grain').uncheck();
+  await page.locator('#file').setInputFiles({ name: 'pyramid.scad', mimeType: 'text/plain', buffer: Buffer.from(
+    'color("white") hull() { translate([-30,-30,0]) cube([60,60,0.02]); translate([0,0,12]) sphere(r=1, $fn=48); }',
+  ) });
+  await expect(page.getByRole('status')).toContainText('triangles', { timeout: 60_000 });
+  const png = await page.locator('canvas').screenshot();
+  const faces = await page.evaluate(async (bytes) => {
+    const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes).buffer], { type: 'image/png' }));
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width; canvas.height = bitmap.height;
+    const context = canvas.getContext('2d')!;
+    context.drawImage(bitmap, 0, 0);
+    const levels = [-40, 40].map((offset) => {
+      const pixels = context.getImageData(Math.floor(canvas.width / 2) + offset - 2, Math.floor(canvas.height / 2) + 38, 5, 5).data;
+      let total = 0;
+      for (let i = 0; i < pixels.length; i += 4) total += pixels[i] * 0.2126 + pixels[i + 1] * 0.7152 + pixels[i + 2] * 0.0722;
+      return total / 25;
+    });
+    bitmap.close();
+    return levels;
+  }, Array.from(png));
+  expect(Math.min(...faces)).toBeGreaterThan(30);
+  expect(Math.max(...faces) / Math.min(...faces)).toBeGreaterThan(1.2);
+});
+
+test('rounded pyramid ridges remain outlined inside the model silhouette', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error' && /THREE|WebGL|shader/i.test(message.text())) errors.push(message.text());
+  });
+  await page.goto('/');
+  await page.locator('#file').setInputFiles({ name: 'pyramid.scad', mimeType: 'text/plain', buffer: Buffer.from(
+    'hull() { translate([-30,-30,0]) cube([60,60,0.02]); translate([0,0,12]) sphere(r=1, $fn=48); }',
+  ) });
+  await expect(page.getByRole('status')).toContainText('triangles', { timeout: 60_000 });
+  await page.getByLabel('Show edges').uncheck();
+  const smooth = await page.locator('canvas').screenshot();
+  await page.getByLabel('Show edges').check();
+  const outlined = await page.locator('canvas').screenshot();
+  const darkerInteriorPixels = await page.evaluate(async ({ smooth, outlined }) => {
+    const sample = async (bytes: number[]) => {
+      const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes).buffer], { type: 'image/png' }));
+      const canvas = document.createElement('canvas');
+      canvas.width = bitmap.width; canvas.height = bitmap.height;
+      const context = canvas.getContext('2d')!;
+      context.drawImage(bitmap, 0, 0);
+      const pixels = context.getImageData(Math.floor(canvas.width / 2) - 60, Math.floor(canvas.height / 2) - 60, 120, 120).data;
+      bitmap.close();
+      return pixels;
+    };
+    const [before, after] = await Promise.all([sample(smooth), sample(outlined)]);
+    let darker = 0;
+    for (let i = 0; i < before.length; i += 4) {
+      if (before[i] > 70 && before[i + 1] > 70 && (before[i] + before[i + 1]) - (after[i] + after[i + 1]) > 35) darker++;
+    }
+    return darker;
+  }, { smooth: Array.from(smooth), outlined: Array.from(outlined) });
+  expect(darkerInteriorPixels).toBeGreaterThan(80);
+  expect(errors).toEqual([]);
+});
+
 for (const sourceMode of [false, true]) test(`sandboxed host ${sourceMode ? 'portable source input' : 'official file registration and resource read'} → WASM → host export`, async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));

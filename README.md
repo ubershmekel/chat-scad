@@ -6,6 +6,10 @@ Includes rotation, panning, zoom, automatic camera fitting, loading/error messag
 
 The preview preserves OpenSCAD's face colors, including its default yellow body and green cut faces, and combines them with ambient occlusion and shadows from an angled inspection light. Subtle procedural surface grain adds fine bumps and sparse glossier flecks; use **Surface grain** to toggle it. These effects scale with the model and update as you orbit. Rendering pauses when the view is stationary to limit the extra GPU work. Colors, grain, and shadows affect only the preview; STL exports retain the original compiled geometry.
 
+The initial view is a 45° diagonal. Directional lights stay fixed relative to the model as you orbit: a side light separates the upper faces, and a separate lower light reveals underside recesses. Ambient fill is kept low so it does not flatten those differences.
+
+**Show edges** adds outlines from surface normals and depth, keeping features such as rounded pyramid ridges visible when adjacent faces receive similar lighting. Coplanar triangle edges stay hidden, and occluded edges do not show through the model. Highlight tone mapping prevents bright faces from washing out to solid yellow. Toggle edges off for a smooth preview.
+
 **Current platform limit:** native file entrypoints are supported on ChatGPT desktop only. The standalone browser viewer works independently. An optional MCP Apps source-preview tool is included for Claude and other compatible hosts, but automatic file opening is ChatGPT-specific. See [API and platform notes](docs/api-notes.md).
 
 ## Local development

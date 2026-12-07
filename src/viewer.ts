@@ -4,6 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { COMPILE_TIMEOUT_MS, MAX_SOURCE_BYTES, safeName } from './shared.js';
 import type { CompileResult } from './shared.js';
 
@@ -29,11 +30,14 @@ let renderer: THREE.WebGLRenderer | undefined;
 let controls: OrbitControls | undefined;
 let composer: EffectComposer | undefined;
 let cavityShading: GTAOPass | undefined;
+let edgePass: ShaderPass | undefined;
 let needsRender = true;
 let camera: THREE.PerspectiveCamera;
 let scene: THREE.Scene;
+const sceneLights: Array<{ light: THREE.DirectionalLight; direction: THREE.Vector3 }> = [];
 let grainTexture: THREE.DataTexture | undefined;
 const grainToggle = $<HTMLInputElement>('#grain');
+const edgesToggle = $<HTMLInputElement>('#edges');
 
 function surfaceGrain(): THREE.DataTexture {
   if (grainTexture) return grainTexture;
@@ -66,6 +70,26 @@ function applyGrain() {
   needsRender = true;
 }
 grainToggle.onchange = applyGrain;
+function applyEdges() {
+  if (edgePass) edgePass.enabled = edgesToggle.checked;
+  needsRender = true;
+}
+edgesToggle.onchange = applyEdges;
+
+function sizeLighting(radius: number) {
+  // Lights are anchored to the model's coordinate system, never to the camera.
+  for (const { light, direction } of sceneLights) {
+    light.position.copy(direction).multiplyScalar(radius);
+    light.shadow.normalBias = radius * 0.001;
+    const shadowCamera = light.shadow.camera;
+    shadowCamera.left = shadowCamera.bottom = -radius * 1.1;
+    shadowCamera.right = shadowCamera.top = radius * 1.1;
+    shadowCamera.near = radius * 0.01;
+    shadowCamera.far = radius * 12;
+    shadowCamera.updateProjectionMatrix();
+  }
+  if (renderer) renderer.shadowMap.needsUpdate = true;
+}
 
 function showError(error: unknown) {
   errorBox.textContent = error instanceof Error ? error.message : String(error);
@@ -82,27 +106,32 @@ function initializeScene() {
   scene.background = new THREE.Color('#111923');
   camera = new THREE.PerspectiveCamera(40, 1, 0.01, 10000);
   camera.up.set(0, 0, 1); // OpenSCAD uses Z up.
-  camera.position.set(80, -100, 75);
+  camera.position.set(1, -1, Math.SQRT2); // 45° elevation and diagonal azimuth.
   renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;
   viewport.append(renderer.domElement);
   controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
-  const light = new THREE.HemisphereLight(0xe7f0ff, 0x8798ab, 1.8);
+  const light = new THREE.HemisphereLight(0xe7f0ff, 0x8798ab, 0.7);
   light.position.set(0, 0, 100);
   scene.add(light);
-  const key = new THREE.DirectionalLight(0xffffff, 2.5);
-  key.position.set(1, -2, 3);
-  scene.add(key);
-  // Grazing inspection light: recess walls cast shadows onto their floors.
-  const fill = new THREE.DirectionalLight(0xe8f3ff, 4.5);
-  fill.castShadow = true;
-  fill.shadow.mapSize.set(2048, 2048);
-  fill.shadow.bias = -0.0003;
-  scene.add(fill, fill.target, camera);
+  const key = new THREE.DirectionalLight(0xffffff, 3.2);
+  const underside = new THREE.DirectionalLight(0xe8f3ff, 3);
+  sceneLights.push({ light: key, direction: new THREE.Vector3(-4, -1, 1.5) },
+    { light: underside, direction: new THREE.Vector3(3, 4, -1.5) });
+  for (const { light } of sceneLights) {
+    light.castShadow = true;
+    light.shadow.mapSize.set(2048, 2048);
+    light.shadow.bias = -0.0003;
+    scene.add(light, light.target);
+  }
+  scene.add(camera);
+  sizeLighting(1);
   const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
   composer = new EffectComposer(renderer, target);
   composer.addPass(new RenderPass(scene, camera));
@@ -110,6 +139,36 @@ function initializeScene() {
   cavityShading.updateGtaoMaterial({ radius: 1, thickness: 2, scale: 3, samples: 32, distanceExponent: 1.5 });
   cavityShading.updatePdMaterial({ radius: 4 });
   composer.addPass(cavityShading);
+  // Read the untextured surface normals, so rounded ridges are visible without
+  // outlining grain or the coplanar triangles used to construct a flat face.
+  edgePass = new ShaderPass({
+    uniforms: {
+      tDiffuse: { value: null }, tNormal: { value: null },
+      tDepth: { value: null }, resolution: { value: new THREE.Vector2(1, 1) },
+    },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `
+      uniform sampler2D tDiffuse, tNormal, tDepth;
+      uniform vec2 resolution;
+      varying vec2 vUv;
+      void main() {
+        vec4 color = texture2D(tDiffuse, vUv);
+        if (texture2D(tDepth, vUv).r >= 1.0) { gl_FragColor = color; return; }
+        vec2 dx = vec2(1.0 / resolution.x, 0.0), dy = vec2(0.0, 1.0 / resolution.y);
+        float crease = max(length(texture2D(tNormal, vUv + dx).rgb - texture2D(tNormal, vUv - dx).rgb),
+                           length(texture2D(tNormal, vUv + dy).rgb - texture2D(tNormal, vUv - dy).rgb));
+        float depthEdge = max(abs(texture2D(tDepth, vUv + dx).r - texture2D(tDepth, vUv - dx).r),
+                              abs(texture2D(tDepth, vUv + dy).r - texture2D(tDepth, vUv - dy).r));
+        float edge = max(smoothstep(0.025, 0.09, crease), smoothstep(0.0001, 0.0005, depthEdge));
+        gl_FragColor = vec4(color.rgb * (1.0 - 0.65 * edge), color.a);
+      }`,
+  });
+  // ShaderPass clones its initial uniforms; render-target textures must instead
+  // remain references to GTAO's live buffers.
+  edgePass.uniforms.tNormal.value = cavityShading.normalTexture;
+  edgePass.uniforms.tDepth.value = cavityShading.depthTexture;
+  composer.addPass(edgePass);
+  applyEdges();
   composer.addPass(new OutputPass());
   const resize = () => {
     if (!renderer) return;
@@ -117,6 +176,7 @@ function initializeScene() {
     const height = Math.max(1, viewport.clientHeight);
     renderer.setSize(width, height, false);
     composer?.setSize(width, height);
+    edgePass?.uniforms.resolution.value.set(width * renderer.getPixelRatio(), height * renderer.getPixelRatio());
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
     if (mesh) fit();
@@ -126,15 +186,6 @@ function initializeScene() {
   resize();
   renderer.setAnimationLoop(() => {
     if (controls?.update() || needsRender) {
-      const radius = Math.max(mesh?.geometry.boundingSphere?.radius ?? 1, 0.000001);
-      fill.position.set(-3, 4, 1.5).applyQuaternion(camera.quaternion).multiplyScalar(radius);
-      fill.shadow.normalBias = radius * 0.001;
-      const shadowCamera = fill.shadow.camera;
-      shadowCamera.left = shadowCamera.bottom = -radius * 1.1;
-      shadowCamera.right = shadowCamera.top = radius * 1.1;
-      shadowCamera.near = radius * 0.01;
-      shadowCamera.far = radius * 12;
-      shadowCamera.updateProjectionMatrix();
       composer?.render();
       needsRender = false;
     }
@@ -157,6 +208,7 @@ function clearModel() {
     mesh = undefined;
   }
   stl = undefined;
+  if (renderer) renderer.shadowMap.needsUpdate = true;
   fitButton.disabled = true;
   updateExport();
   needsRender = true;
@@ -194,6 +246,7 @@ function renderMesh(data: Extract<CompileResult, { type: 'done' }>) {
   geometry.computeBoundingSphere();
   // Scale cavity shading with the model, rather than assuming millimeter size.
   const radius = Math.max(geometry.boundingSphere!.radius, 0.000001);
+  sizeLighting(radius);
   cavityShading?.updateGtaoMaterial({ radius: radius * 0.08, thickness: radius * 0.16 });
   cavityShading?.updatePdMaterial({ depthPhi: radius * 0.002 });
   geometry.computeVertexNormals();
