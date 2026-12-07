@@ -6,7 +6,7 @@ Preview OpenSCAD models in your browser, or open `.scad` files directly inside C
 
 **[Web viewer](https://ubershmekel.github.io/chat-scad/)** · [Sample model](samples/bracket.scad)
 
-The public viewer is awaiting deployment. You can run it locally below.
+The hosted viewer loads its compiler from OpenSCAD Playground. Compilation runs on your device; an internet connection is needed to load the engine.
 
 ## Using the viewer
 

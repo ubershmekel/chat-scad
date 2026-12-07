@@ -12,7 +12,7 @@ export default defineConfig({
     { command: 'node dist/server.js', url: `http://localhost:${port}/healthz`, reuseExistingServer: false, env: { PORT: String(port) } },
     { command: 'node dist/server.js', url: `http://localhost:${port + 1}/healthz`, reuseExistingServer: false,
       env: { PORT: String(port + 1), ENABLE_SOURCE_TOOL: '1' } },
-    { command: 'node tests/static-server.mjs', url: `http://localhost:${port + 2}/chat-scad/`, reuseExistingServer: false,
+    { command: 'npm run build:pages && node tests/static-server.mjs', url: `http://localhost:${port + 2}/chat-scad/`, reuseExistingServer: false,
       env: { PORT: String(port + 2) } },
   ],
 });

@@ -14,8 +14,12 @@ test('Pages artifact compiles and exports under a repository subpath with docume
   await page.goto(`http://localhost:${testPort + 2}/chat-scad/`);
   await page.getByRole('button', { name: 'Sample', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('triangles', { timeout: 60_000 });
-  for (const file of ['viewer.js', 'viewer.css', 'bracket.scad', 'compiler.worker.js', 'openscad.js', 'openscad.wasm']) {
+  for (const file of ['viewer.js', 'viewer.css', 'bracket.scad', 'compiler.worker.js']) {
     expect(responses).toContainEqual({ path: `/chat-scad/${file}`, status: 200 });
+  }
+  for (const file of ['openscad.js', 'openscad.wasm']) {
+    expect(responses).toContainEqual({ path: `/${file}`, status: 200 });
+    expect((await page.request.get(`http://localhost:${testPort + 2}/chat-scad/${file}`)).status()).toBe(404);
   }
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export STL', exact: true }).click();

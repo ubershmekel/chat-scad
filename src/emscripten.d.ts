@@ -8,6 +8,7 @@ declare module '*openscad.js' {
   };
   export default function OpenSCAD(options: {
     noInitialRun: boolean;
+    wasmBinary?: Uint8Array;
     locateFile: (name: string) => string;
     print: (line: string) => void;
     printErr: (line: string) => void;

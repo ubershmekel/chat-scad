@@ -34,7 +34,7 @@ npm.cmd run dev
 
 Open [http://localhost:3000](http://localhost:3000). Drag a `.scad` file onto the page, click **Sample**, or use **Open .scad** to select [samples/bracket.scad](../samples/bracket.scad). Drop one file at a time; the same 2 MiB source limit applies. The model compiles entirely in a browser worker. Expand **OpenSCAD source** to inspect it. **Export STL** downloads the original geometry; **Export 3MF** includes millimeter units and face colors. Both formats keep the original coordinates, and omit preview grain, shading, and light animation. Slicer support for per-face 3MF colors varies; printer/extruder configuration is not included.
 
-`setup:wasm` downloads the exact official single-threaded compiler archive used by OpenSCAD Playground, verifies its pinned SHA-256, and installs it in ignored `vendor/`. It needs network access once. The WASM binary is about 9.6 MB uncompressed. No CDN is used at runtime.
+`setup:wasm` downloads the exact official single-threaded compiler archive used by OpenSCAD Playground, verifies its pinned SHA-256, and installs it in ignored `vendor/`. It needs network access once. The WASM binary is about 9.6 MB uncompressed. The Node build serves it locally; the separate Pages build loads it directly from the upstream Playground as described below.
 
 `dev` builds and starts the server; it does not watch files. After editing TypeScript, HTML, or CSS, stop the server and rerun `npm.cmd run dev`. On other shells, use `npm` in place of `npm.cmd`.
 
@@ -44,18 +44,20 @@ The supplied logo is preserved in `assets/logo.svg` and appears in the header, f
 
 ### GitHub Pages (standalone viewer)
 
-The repository name is **chat-scad**. GitHub Pages can host the standalone viewer at `https://ubershmekel.github.io/chat-scad/`. It supports opening/dropping files, client-side compilation, navigation, and STL/3MF exports. Files stay in browser memory. Asset URLs work under a repository subpath, and the HTML includes the WASM/worker CSP used by the Node deployment.
+The standalone viewer is at [ubershmekel.github.io/chat-scad](https://ubershmekel.github.io/chat-scad/). It supports opening/dropping files, client-side compilation, navigation, and STL/3MF exports. Model source stays in browser memory. Asset URLs work under the repository subpath.
 
 Pages serves static files; it cannot run `/mcp`. Use the Node deployment below for ChatGPT/Claude integration.
 
-The included [.github/workflows/pages.yml](../.github/workflows/pages.yml) builds only the static `dist/public/` artifact and deploys it with the official GitHub Pages actions. To enable deployment:
+The included [.github/workflows/pages.yml](../.github/workflows/pages.yml) builds the static `dist/pages/` artifact and deploys it with the official GitHub Pages actions. To deploy:
 
 1. In the GitHub repository, select **Settings → Pages → Source → GitHub Actions**.
-2. Obtain and verify a complete corresponding-source `.tar.gz` archive for the pinned OpenSCAD binary, including its dependency sources and build scripts. The compiler reports revision `ce5039f8a`; the repository source alone is insufficient. We have not yet verified this archive.
-3. Set repository **Actions variables** `OPENSCAD_SOURCE_URL` (HTTPS download URL) and `OPENSCAD_SOURCE_SHA256` (the archive's SHA-256). The Pages build downloads, checksum-verifies, and publishes this archive beside the compiler. The publisher remains responsible for verifying that it is complete and matches this binary.
-4. Run **Actions → Deploy viewer to GitHub Pages → Run workflow**, or push to `main`. Without both source variables, deployment is skipped, so an incomplete binary distribution is not published accidentally.
+2. Push to `main`, or run **Actions → Deploy viewer to GitHub Pages → Run workflow**. No custom repository variables, source archive, or compiler setup step is required.
 
-`npm.cmd run build` produces the standalone assets locally. `npm.cmd run build:pages` additionally requires the source variables above and packages the compiler source for publication. See [GitHub's custom-workflow instructions](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages).
+`npm.cmd run build:pages` works after `npm.cmd ci`, without downloading or packaging the compiler. The browser loads the loader and WASM directly from `https://openscad.ochafik.com/`, the upstream Playground deployment. Both files are SHA-256 verified against the pins in `src/upstream-compiler.ts`. The verified loader is imported from an in-memory blob, and receives the verified WASM bytes. Compilation and exports remain local; requests to upstream contain no model source, credentials, or referrer.
+
+This needs upstream availability and internet access when loading the compiler. If either file changes, loading fails with a checksum error. Review the new upstream version, update both pins together, and rerun the browser tests before deploying an update. The compiler retains its upstream GPL license; the Pages artifact contains our viewer code and notices, without the compiler binaries. The Node build below continues to serve the compiler locally and has its separate redistribution obligations.
+
+The Pages document CSP permits connections only to itself and the upstream compiler origin, plus `blob:` script imports for the verified loader. Workers still load from our own origin; WebAssembly uses `wasm-unsafe-eval`, without JavaScript `eval`. See [GitHub's custom-workflow instructions](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages).
 
 ### Node server (MCP integration)
 
@@ -166,4 +168,4 @@ The tests cover real WASM compilation, valid binary STL downloads, error recover
 
 ## License
 
-Original chat-scad code is **MIT**, copyright 2026 Yuval Greenfield; see [LICENSE](../LICENSE). OpenSCAD is **GPL-2.0-or-later** with its upstream exception, preserved separately in [licenses/OpenSCAD-COPYING.txt](../licenses/OpenSCAD-COPYING.txt). MIT is GPL-compatible, but it does not make the complete compiler-containing application MIT-only. Combined distributions must satisfy the applicable GPL terms, including complete corresponding source. See [third-party notices](../THIRD_PARTY_NOTICES.md). The Pages deployment remains disabled until the matching compiler/dependency source archive is verified and configured.
+Original chat-scad code is **MIT**, copyright 2026 Yuval Greenfield; see [LICENSE](../LICENSE). OpenSCAD is **GPL-2.0-or-later** with its upstream exception, preserved separately in [licenses/OpenSCAD-COPYING.txt](../licenses/OpenSCAD-COPYING.txt). MIT is GPL-compatible, but it does not relicense OpenSCAD. The Pages build loads the compiler directly from upstream. Distributions that include the compiler, such as the Node build, must satisfy the applicable GPL terms, including complete corresponding source. See [third-party notices](../THIRD_PARTY_NOTICES.md).

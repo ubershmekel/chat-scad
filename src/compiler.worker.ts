@@ -3,6 +3,9 @@ import { parseOff } from './off.js';
 import { BufferAttribute, BufferGeometry, Mesh } from 'three';
 import { STLExporter } from 'three/addons/exporters/STLExporter.js';
 import { export3mf } from './export-3mf.js';
+import { loadUpstreamCompiler } from './upstream-compiler.js';
+
+declare const UPSTREAM_COMPILER: boolean;
 
 // Keep the upstream Emscripten loader separate. It finds its .wasm beside itself.
 // A fresh worker per compilation also isolates the compiler's exit/runtime state.
@@ -19,8 +22,11 @@ worker.onmessage = async ({ data }) => {
   try {
     if (typeof data.source !== 'string' || new TextEncoder().encode(data.source).length > MAX_SOURCE_BYTES) throw new Error('Source exceeds the 2 MiB limit.');
     worker.postMessage({ type: 'status', message: 'Loading OpenSCAD WebAssembly…' });
-    const { default: OpenSCAD } = await import('./openscad.js');
+    const { OpenSCAD, wasmBinary } = UPSTREAM_COMPILER
+      ? await loadUpstreamCompiler()
+      : { OpenSCAD: (await import('./openscad.js')).default, wasmBinary: undefined };
     const module = await OpenSCAD({ noInitialRun: true,
+      wasmBinary,
       locateFile: (name) => new URL(name, import.meta.url).href, print, printErr: print,
     });
     worker.postMessage({ type: 'status', message: 'Compiling model…' });

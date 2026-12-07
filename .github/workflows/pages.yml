@@ -14,9 +14,6 @@ concurrency:
 
 jobs:
   build:
-    # Serving WASM distributes OpenSCAD. Supply its complete corresponding source
-    # (including dependencies/build scripts) before enabling public deployment.
-    if: ${{ vars.OPENSCAD_SOURCE_URL != '' && vars.OPENSCAD_SOURCE_SHA256 != '' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -25,16 +22,12 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - run: npm run setup:wasm
       - run: npm run typecheck
       - run: npm test
       - run: npm run build:pages
-        env:
-          OPENSCAD_SOURCE_URL: ${{ vars.OPENSCAD_SOURCE_URL }}
-          OPENSCAD_SOURCE_SHA256: ${{ vars.OPENSCAD_SOURCE_SHA256 }}
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: dist/public
+          path: dist/pages
 
   deploy:
     needs: build
