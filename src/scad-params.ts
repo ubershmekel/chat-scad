@@ -14,7 +14,25 @@ export type ScadParameter = ParameterLocation & (
 
 function decodeString(literal: string): string {
   const escapes: Record<string, string> = { n: '\n', r: '\r', t: '\t', '"': '"', '\\': '\\' };
-  return literal.slice(1, -1).replace(/\\([\s\S])/g, (_, char: string) => escapes[char] ?? `\\${char}`);
+  // OpenSCAD uses two/four/six hex digits for x/u/U, and does not combine
+  // surrogate escapes. Decode once so an escaped backslash remains literal.
+  return literal.slice(1, -1).replace(/\\(?:x([\da-fA-F]{2})|u([\da-fA-F]{4})|U([\da-fA-F]{6})|(\r\n|[\s\S]))/g,
+    (_, byte: string | undefined, short: string | undefined, long: string | undefined, char: string | undefined) => {
+      const hex = byte ?? short ?? long;
+      if (hex != null) {
+        const point = Number.parseInt(hex, 16);
+        if (byte != null && point > 0x7f) return `x${byte}`;
+        return point === 0 || point > 0x10ffff || (point >= 0xd800 && point <= 0xdfff) ? ' ' : String.fromCodePoint(point);
+      }
+      if (char === '\n' || char === '\r' || char === '\r\n') return '';
+      return escapes[char!] ?? char!;
+    });
+}
+
+function encodeString(value: string): string {
+  const escapes: Record<string, string> = { '\n': '\\n', '\r': '\\r', '\t': '\\t', '"': '\\"', '\\': '\\\\' };
+  return '"' + value.replace(/["\\\u0000-\u001f\u007f-\u009f]/g,
+    char => escapes[char] ?? `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`) + '"';
 }
 
 function stringOptions(comment: string): string[] {
@@ -111,7 +129,7 @@ export function replaceParameter(source: string, parameter: ScadParameter, value
   if (parameter.kind === 'number') {
     if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error('Enter a finite number.');
     expression = String(value);
-  } else if (parameter.kind === 'string') expression = JSON.stringify(String(value));
+  } else if (parameter.kind === 'string') expression = encodeString(String(value));
   else if (parameter.kind === 'boolean') expression = value ? 'true' : 'false';
   else {
     expression = String(value).trim();

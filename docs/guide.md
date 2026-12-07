@@ -46,6 +46,8 @@ Standalone URLs accept `?open=./wide_dreidel_v6.scad` or a URL-encoded absolute 
 
 The supplied logo is preserved in `assets/logo.svg` and appears in the header, favicons, touch icon, and social preview. The dark braces sit on a light background so the icon works in dark browser themes. Social metadata uses the GitHub Pages URL by default; set the build-time `SITE_URL` to your site's full URL (including a subpath, if any) before `npm.cmd run build` when hosting elsewhere. To regenerate the checked-in PNG icons and social image after changing the SVG, run `node scripts/generate-icons.mjs` with Google Chrome installed. Normal builds need no browser. `assets/social-preview.png` can also be uploaded in the GitHub repository's social preview settings.
 
+The build hashes the viewer sources, build script, dependency lockfile, and deployment mode into one version identifier. HTML loads `viewer.js?v=…` and `viewer.css?v=…`, the viewer loads a matching compiler-worker URL, and the host bridge versions its viewer URL too. This prevents cached UI code from an older deployment from being paired with new controls. The build identifier is also recorded in the HTML `chat-scad-build` meta tag.
+
 ## Deploy
 
 ### GitHub Pages (standalone viewer)
@@ -63,7 +65,7 @@ The included [.github/workflows/pages.yml](../.github/workflows/pages.yml) build
 
 This needs upstream availability and internet access when loading the compiler. If either file changes, loading fails with a checksum error. Review the new upstream version, update both pins together, and rerun the browser tests before deploying an update. The compiler retains its upstream GPL license; the Pages artifact contains our viewer code and notices, without the compiler binaries. The Node build below continues to serve the compiler locally and has its separate redistribution obligations.
 
-The Pages document CSP permits connections only to itself and the upstream compiler origin, plus `blob:` script imports for the verified loader. Workers still load from our own origin; WebAssembly uses `wasm-unsafe-eval`, without JavaScript `eval`. See [GitHub's custom-workflow instructions](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages).
+The Pages document CSP permits HTTP(S) connections for `?open=` source downloads and the upstream compiler, plus `blob:` script imports for the verified loader. Cross-origin source servers must allow CORS. Workers still load from our own origin; WebAssembly uses `wasm-unsafe-eval`, without JavaScript `eval`. See [GitHub's custom-workflow instructions](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages).
 
 ### Node server (MCP integration)
 

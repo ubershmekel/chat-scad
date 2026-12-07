@@ -11,6 +11,8 @@ import { applyModuleVisibility, findModules } from './scad-modules.js';
 import type { ScadModule } from './scad-modules.js';
 import { ParamsPanel } from './params-panel.js';
 
+declare const BUILD_VERSION: string;
+
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const viewport = $('#viewport');
 const status = $('#status');
@@ -436,7 +438,7 @@ function compile(source: string) {
   status.textContent = 'Starting compiler…';
   const started = performance.now();
   try {
-    const job = new Worker(new URL('./compiler.worker.js', import.meta.url), { type: 'module' });
+    const job = new Worker(new URL(`./compiler.worker.js?v=${BUILD_VERSION}`, import.meta.url), { type: 'module' });
     worker = job;
     cancelButton.hidden = false;
     timer = window.setTimeout(() => {

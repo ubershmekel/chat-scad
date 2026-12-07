@@ -1,8 +1,14 @@
 import { build } from 'esbuild';
 import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 
 const pages = process.argv.includes('--pages');
 const publicDir = pages ? 'dist/pages' : 'dist/public';
+// The HTML, bundle, stylesheet, and worker must come from one build. Pages can
+// cache each URL independently, so changing content needs a fresh cache key.
+const versionFiles = ['scripts/build.mjs', 'package-lock.json', ...(await readdir('src')).sort().map(name => `src/${name}`)];
+const inputs = await Promise.all(versionFiles.map(async path => [path, await readFile(path, 'utf8')]));
+const buildVersion = createHash('sha256').update(JSON.stringify({ pages, inputs })).digest('hex').slice(0, 16);
 // Social crawlers need absolute image URLs; regular assets stay path-relative.
 const siteUrl = new URL(process.env.SITE_URL ?? 'https://ubershmekel.github.io/chat-scad/');
 if (!['http:', 'https:'].includes(siteUrl.protocol) || siteUrl.username || siteUrl.password || siteUrl.search || siteUrl.hash) {
@@ -10,6 +16,9 @@ if (!['http:', 'https:'].includes(siteUrl.protocol) || siteUrl.username || siteU
 }
 if (!siteUrl.pathname.endsWith('/')) siteUrl.pathname += '/';
 let viewerHtml = (await readFile('src/viewer.html', 'utf8')).replaceAll('__SITE_URL__', siteUrl.href.replaceAll('&', '&amp;').replaceAll('"', '&quot;'));
+viewerHtml = viewerHtml.replace('__BUILD_VERSION__', buildVersion)
+  .replace('href="./viewer.css"', `href="./viewer.css?v=${buildVersion}"`)
+  .replace('src="./viewer.js"', `src="./viewer.js?v=${buildVersion}"`);
 const sampleFiles = (await readdir('samples', { withFileTypes: true }))
   .filter(entry => entry.isFile() && /\.scad$/i.test(entry.name)).map(entry => entry.name).sort();
 const escapeHtml = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
@@ -27,13 +36,15 @@ if (!pages) {
 }
 await Promise.all([
   build({ entryPoints: ['src/viewer.ts'], outfile: `${publicDir}/viewer.js`, bundle: true,
-    format: 'esm', platform: 'browser', target: 'es2022', minify: true }),
+    format: 'esm', platform: 'browser', target: 'es2022', minify: true,
+    define: { BUILD_VERSION: JSON.stringify(buildVersion) } }),
   build({ entryPoints: ['src/compiler.worker.ts'], outfile: `${publicDir}/compiler.worker.js`,
     bundle: true, format: 'esm', platform: 'browser', target: 'es2022', minify: true, external: ['./openscad.js'],
     define: { UPSTREAM_COMPILER: String(pages) } }),
   ...pages ? [] : [
   build({ entryPoints: ['src/bridge.ts'], outfile: 'dist/bridge.js', bundle: true,
-    format: 'iife', platform: 'browser', target: 'es2022', minify: true }),
+    format: 'iife', platform: 'browser', target: 'es2022', minify: true,
+    define: { BUILD_VERSION: JSON.stringify(buildVersion) } }),
   build({ entryPoints: ['src/server.ts'], outfile: 'dist/server.js', bundle: true,
     packages: 'external', format: 'esm', platform: 'node', target: 'node22' }),
   cp('vendor/openscad.js', 'dist/public/openscad.js'),

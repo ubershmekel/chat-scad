@@ -16,8 +16,8 @@ test('Open .scad opens the native file picker using the keyboard', async ({ page
   await page.goto('/');
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Open .scad', exact: true })).toBeFocused();
-  const pending = page.waitForEvent('filechooser');
-  await page.keyboard.press('Enter');
+  const pending = page.waitForEvent('filechooser', { timeout: 10_000 });
+  await page.getByRole('button', { name: 'Open .scad', exact: true }).press('Enter');
   await (await pending).setFiles({ name: 'keyboard.scad', mimeType: 'text/plain', buffer: Buffer.from('cube(3);') });
   await expect(page.getByRole('status')).toContainText('12 triangles', { timeout: 60_000 });
 });
@@ -92,6 +92,22 @@ test('dreidel part has editable native string suggestions and updates the actual
   await expect(page.locator('#source')).toHaveValue(/part = "handle"; \/\/ \[plate,pyramid/);
   await expect(page.getByRole('status')).toContainText('triangles', { timeout: 60_000 });
   expect((await page.getByRole('status').innerText()).split(' triangles')[0]).not.toBe(original.split(' triangles')[0]);
+});
+
+test('Unicode parameter edits preserve the actual OpenSCAD string value', async ({ page }) => {
+  await page.goto('/');
+  const source = String.raw`s = "\u263A \U01F680"; // ["\u263A", "\U01F680"]
+echo(s); cube(2);`;
+  await page.locator('#file').setInputFiles({ name: 'unicode.scad', mimeType: 'text/plain', buffer: Buffer.from(source) });
+  await expect(page.getByRole('status')).toContainText('triangles', { timeout: 60_000 });
+  await expect(page.locator('#log')).toContainText('ECHO: "☺ 🚀"');
+  await page.getByRole('tab', { name: 'Params', exact: true }).click();
+  const input = page.getByRole('combobox', { name: 's', exact: true });
+  await expect(input).toHaveValue('☺ 🚀');
+  expect(await page.locator('datalist option').evaluateAll(options => options.map(option => (option as HTMLOptionElement).value))).toEqual(['☺', '🚀']);
+  await input.fill('☺ 🚀!'); await input.press('Enter');
+  await expect(page.getByRole('status')).toContainText('triangles', { timeout: 60_000 });
+  await expect(page.locator('#log')).toContainText('ECHO: "☺ 🚀!"');
 });
 
 test('a cached page restores a responsive viewer when navigating Back', async ({ playwright, baseURL }) => {

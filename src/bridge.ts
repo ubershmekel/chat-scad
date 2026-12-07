@@ -2,12 +2,14 @@ import { App } from '@modelcontextprotocol/ext-apps';
 import { OpenAIExtensions, OpenAIFileEntrypointInputSchema } from '@openai/mcp-extensions/app';
 import { decodeResource, MAX_SOURCE_BYTES, MAX_STL_BYTES, safeName, toBase64 } from './shared.js';
 
+declare const BUILD_VERSION: string;
+
 const notice = document.querySelector<HTMLParagraphElement>('#notice')!;
 const origin = document.querySelector<HTMLMetaElement>('meta[name="viewer-origin"]')!.content;
 const channel = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
 const frame = document.createElement('iframe');
 frame.title = 'Interactive OpenSCAD model';
-frame.src = `${origin}/?embedded=1#${channel}`;
+frame.src = `${origin}/?embedded=1&v=${BUILD_VERSION}#${channel}`;
 frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
 const app = new App({ name: 'chat-scad', version: '0.1.0' }, {}, { autoResize: false });
 const extensions = new OpenAIExtensions(app);

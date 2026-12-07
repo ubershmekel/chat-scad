@@ -36,6 +36,27 @@ test('string suggestions support bare and quoted options and escaped text', () =
   assert.ok(edited.endsWith('; // keep this'));
 });
 
+test('SCAD Unicode escapes and options decode once and edits preserve their string values', () => {
+  const source = String.raw`label = "\u263A \U01F680 \x41 \\u263A"; // ["\u263A", "\U01F680"]`;
+  const parameter = findParameters(source)[0];
+  assert.equal(parameter.value, '☺ 🚀 A \\u263A');
+  assert.deepEqual(parameter.kind === 'string' && parameter.options, ['☺', '🚀']);
+  const edited = replaceParameter(source, parameter, `${parameter.value}!`);
+  assert.equal(findParameters(edited)[0].value, '☺ 🚀 A \\u263A!');
+  assert.equal(findParameters(String.raw`s = "\U0001F600";`)[0].value, 'Ƕ00');
+});
+
+test('SCAD invalid and unknown escapes match the pinned compiler', () => {
+  assert.equal(findParameters(String.raw`s = "\q \b \f \v \a \0 \u12 \xG1 \x80 \xFF";`)[0].value, 'q b f v a 0 u12 xG1 x80 xFF');
+  assert.equal(findParameters(String.raw`s = "\u0000 \uD800 \U110000 \UFFFFFF \uD83D\uDE00";`)[0].value, ' '.repeat(10));
+  assert.equal(findParameters('s = "a\\\nb";')[0].value, 'ab');
+  const source = 's = "original";';
+  const value = '\b\f\t\n\r"\\☺🚀';
+  const edited = replaceParameter(source, findParameters(source)[0], value);
+  assert.ok(edited.includes('\\u0008\\u000c'));
+  assert.equal(findParameters(edited)[0].value, value);
+});
+
 test('updates only the value, reparses shifted offsets, and preserves other code and comments', () => {
   let source = 'width = 20; // dimensions\npart = "plate"; // [plate,pyramid]\ncoords = [1,2,3];\ncube(width);';
   source = replaceParameter(source, findParameters(source)[0], 123.5);
