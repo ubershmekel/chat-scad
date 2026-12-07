@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TrackballControls } from 'three/addons/controls/TrackballControls.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
@@ -13,6 +13,7 @@ const viewport = $('#viewport');
 const status = $('#status');
 const errorBox = $('#error');
 const exportButton = $<HTMLButtonElement>('#export');
+const export3mfButton = $<HTMLButtonElement>('#export-3mf');
 const fitButton = $<HTMLButtonElement>('#fit');
 const cancelButton = $<HTMLButtonElement>('#cancel');
 const embedded = new URLSearchParams(location.search).has('embedded');
@@ -21,13 +22,14 @@ let parentOrigin: string | undefined;
 let canExport = !embedded;
 let exportPending = false;
 let stl: ArrayBuffer | undefined;
+let threeMf: ArrayBuffer | undefined;
 let name = 'model.scad';
 let worker: Worker | undefined;
 let timer: number | undefined;
 let loadRevision = 0;
 let mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | undefined;
 let renderer: THREE.WebGLRenderer | undefined;
-let controls: OrbitControls | undefined;
+let controls: TrackballControls | undefined;
 let composer: EffectComposer | undefined;
 let cavityShading: GTAOPass | undefined;
 let edgePass: ShaderPass | undefined;
@@ -38,6 +40,11 @@ const sceneLights: Array<{ light: THREE.DirectionalLight; direction: THREE.Vecto
 let grainTexture: THREE.DataTexture | undefined;
 const grainToggle = $<HTMLInputElement>('#grain');
 const edgesToggle = $<HTMLInputElement>('#edges');
+const animateLights = $<HTMLInputElement>('#animate-lights');
+const lightOrbitAxis = new THREE.Vector3(0, 0, 1);
+let lightRotation = 0;
+let lightingRadius = 1;
+let lastFrameTime: number | undefined;
 
 function surfaceGrain(): THREE.DataTexture {
   if (grainTexture) return grainTexture;
@@ -75,11 +82,19 @@ function applyEdges() {
   needsRender = true;
 }
 edgesToggle.onchange = applyEdges;
+animateLights.onchange = () => { needsRender = true; };
+
+function positionLights() {
+  for (const { light, direction } of sceneLights) {
+    light.position.copy(direction).applyAxisAngle(lightOrbitAxis, lightRotation).multiplyScalar(lightingRadius);
+  }
+  if (renderer) renderer.shadowMap.needsUpdate = true;
+}
 
 function sizeLighting(radius: number) {
   // Lights are anchored to the model's coordinate system, never to the camera.
+  lightingRadius = radius;
   for (const { light, direction } of sceneLights) {
-    light.position.copy(direction).multiplyScalar(radius);
     light.shadow.normalBias = radius * 0.001;
     const shadowCamera = light.shadow.camera;
     shadowCamera.left = shadowCamera.bottom = -radius * 1.1;
@@ -88,7 +103,7 @@ function sizeLighting(radius: number) {
     shadowCamera.far = radius * 12;
     shadowCamera.updateProjectionMatrix();
   }
-  if (renderer) renderer.shadowMap.needsUpdate = true;
+  positionLights();
 }
 
 function showError(error: unknown) {
@@ -115,8 +130,9 @@ function initializeScene() {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
   viewport.append(renderer.domElement);
-  controls = new OrbitControls(camera, renderer.domElement);
-  controls.enableDamping = true;
+  controls = new TrackballControls(camera, renderer.domElement);
+  controls.dynamicDampingFactor = 0.5;
+  controls.addEventListener('change', () => { needsRender = true; });
   const light = new THREE.HemisphereLight(0xe7f0ff, 0x8798ab, 0.7);
   light.position.set(0, 0, 100);
   scene.add(light);
@@ -177,6 +193,8 @@ function initializeScene() {
     const width = Math.max(1, viewport.clientWidth);
     const height = Math.max(1, viewport.clientHeight);
     renderer.setSize(width, height, false);
+    controls?.handleResize();
+    if (controls) controls.rotateSpeed = Math.PI * width / height;
     composer?.setSize(width, height);
     edgePass?.uniforms.resolution.value.set(width * renderer.getPixelRatio(), height * renderer.getPixelRatio());
     camera.aspect = width / height;
@@ -186,8 +204,16 @@ function initializeScene() {
   };
   new ResizeObserver(resize).observe(viewport);
   resize();
-  renderer.setAnimationLoop(() => {
-    if (controls?.update() || needsRender) {
+  renderer.setAnimationLoop((time) => {
+    const elapsed = lastFrameTime == null ? 0 : Math.min(Math.max((time - lastFrameTime) / 1000, 0), 0.1);
+    lastFrameTime = time;
+    if (animateLights.checked && mesh && document.visibilityState === 'visible') {
+      lightRotation = (lightRotation + elapsed * Math.PI * 2 / 180) % (Math.PI * 2);
+      positionLights();
+      needsRender = true;
+    }
+    controls?.update();
+    if (needsRender) {
       composer?.render();
       needsRender = false;
     }
@@ -196,6 +222,7 @@ function initializeScene() {
     event.preventDefault();
     stopWorker();
     stl = undefined;
+    threeMf = undefined;
     updateExport();
     fitButton.disabled = true;
     showError('The graphics context was lost. Reopen the viewer to continue.');
@@ -210,6 +237,7 @@ function clearModel() {
     mesh = undefined;
   }
   stl = undefined;
+  threeMf = undefined;
   if (renderer) renderer.shadowMap.needsUpdate = true;
   fitButton.disabled = true;
   updateExport();
@@ -279,7 +307,9 @@ function stopWorker() {
 }
 function updateExport() {
   exportButton.disabled = !stl || !canExport || exportPending;
+  export3mfButton.disabled = !threeMf || !canExport || exportPending;
   exportButton.title = canExport ? '' : 'This host does not support file downloads. Use the standalone viewer to export.';
+  export3mfButton.title = exportButton.title;
 }
 function compile(source: string, fileName: string) {
   stopWorker();
@@ -311,6 +341,7 @@ function compile(source: string, fileName: string) {
       try {
         const triangles = renderMesh(data);
         stl = data.stl;
+        threeMf = data.threeMf;
         updateExport();
         status.textContent = `${triangles.toLocaleString()} triangles · ${((performance.now() - started) / 1000).toFixed(1)} s · Compiled locally`;
         $('#log').textContent = data.log;
@@ -329,24 +360,28 @@ function compile(source: string, fileName: string) {
 
 fitButton.onclick = fit;
 cancelButton.onclick = () => { stopWorker(); status.textContent = 'Compilation cancelled.'; };
-exportButton.onclick = () => {
-  if (!stl || exportPending) return;
-  const filename = name.replace(/\.scad$/i, '') + '.stl';
+function exportModel(format: 'stl' | '3mf') {
+  const bytes = format === 'stl' ? stl : threeMf;
+  if (!bytes || exportPending) return;
+  const filename = name.replace(/\.scad$/i, '') + `.${format}`;
+  const mimeType = format === 'stl' ? 'model/stl' : 'model/3mf';
   if (embedded) {
     exportPending = true;
     updateExport();
-    // Transfer a copy; keep the compiled STL for subsequent exports.
-    const copy = stl.slice(0);
-    send({ type: 'export', stl: copy, name: filename }, [copy]);
+    // Transfer a copy; keep the original bytes for subsequent exports.
+    const copy = bytes.slice(0);
+    send({ type: 'export', bytes: copy, mimeType, name: filename }, [copy]);
   } else {
-    const url = URL.createObjectURL(new Blob([stl], { type: 'model/stl' }));
+    const url = URL.createObjectURL(new Blob([bytes], { type: mimeType }));
     const link = document.createElement('a');
     link.href = url;
     link.download = filename;
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-};
+}
+exportButton.onclick = () => exportModel('stl');
+export3mfButton.onclick = () => exportModel('3mf');
 async function openFile(file: File) {
   const revision = ++loadRevision;
   stopWorker(); clearModel();
@@ -397,7 +432,7 @@ $('#sample').onclick = async () => {
   const revision = ++loadRevision;
   stopWorker(); clearModel();
   try {
-    const response = await fetch('/bracket.scad');
+    const response = await fetch(new URL('./bracket.scad', import.meta.url));
     if (!response.ok) throw new Error(`Sample could not load: HTTP ${response.status}`);
     const source = await response.text();
     if (revision === loadRevision) compile(source, 'bracket.scad');

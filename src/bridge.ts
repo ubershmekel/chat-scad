@@ -43,14 +43,14 @@ window.addEventListener('message', async (event) => {
     if (!currentError) notice.textContent = '';
     flush();
   } else if (event.data.type === 'export') {
-    const { stl, name } = event.data;
-    if (!(stl instanceof ArrayBuffer) || stl.byteLength > MAX_STL_BYTES || typeof name !== 'string') return;
+    const { bytes, mimeType, name } = event.data;
+    if (!(bytes instanceof ArrayBuffer) || bytes.byteLength > MAX_STL_BYTES || typeof name !== 'string' || !['model/stl', 'model/3mf'].includes(mimeType)) return;
     try {
-      if (!connected || !app.getHostCapabilities()?.downloadFile) throw new Error('This host does not support file exports. Open the standalone viewer to export STL.');
+      if (!connected || !app.getHostCapabilities()?.downloadFile) throw new Error('This host does not support file exports. Use the standalone viewer to export.');
       const result = await app.downloadFile({ contents: [{ type: 'resource', resource: {
-        uri: `file:///${encodeURIComponent(safeName(name))}`, mimeType: 'model/stl', blob: toBase64(stl),
+        uri: `file:///${encodeURIComponent(safeName(name))}`, mimeType, blob: toBase64(bytes),
       } }] });
-      if (result.isError) throw new Error('STL export was cancelled or denied by the host.');
+      if (result.isError) throw new Error('Export was cancelled or denied by the host.');
       send({ type: 'export-result' });
     } catch (error) {
       send({ type: 'export-result', error: error instanceof Error ? error.message : String(error) });

@@ -2,6 +2,8 @@
 
 This project reuses these components without implementing an OpenSCAD compiler:
 
+Original chat-scad source code is MIT-licensed; see [LICENSE](LICENSE). MIT is GPL-compatible. This does not relicense OpenSCAD or make the complete compiler-containing application MIT-only. Distribute a combined GPL-covered work under the applicable GPL terms, preserving each component's notices and providing complete corresponding source.
+
 | Component | License | Source |
 | --- | --- | --- |
 | OpenSCAD compiler | GPL-2.0-or-later, with upstream exception in COPYING | [OpenSCAD source](https://github.com/openscad/openscad) |
@@ -11,7 +13,10 @@ This project reuses these components without implementing an OpenSCAD compiler:
 | MCP TypeScript SDK 1.x / MCP Apps | MIT | [SDK](https://github.com/modelcontextprotocol/typescript-sdk), [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) |
 | Three.js | MIT | [Repository](https://github.com/mrdoob/three.js) |
 | Zod | MIT | [Repository](https://github.com/colinhacks/zod) |
+| fflate (ZIP packaging) | MIT | [Repository](https://github.com/101arrowz/fflate) |
 
-The build retains esbuild's bundled dependency legal comments in the generated JavaScript. Compiler COPYING is served at `/OPENSCAD-COPYING.txt`. Preserve these notices when distributing the built viewer.
+The build retains esbuild's bundled dependency legal comments in the generated JavaScript. The compiler's original license is preserved in [licenses/OpenSCAD-COPYING.txt](licenses/OpenSCAD-COPYING.txt) and served beside the assets as `OPENSCAD-COPYING.txt`. Preserve these notices when distributing the built viewer.
 
 The compiler's dependency/build sources are maintained by [OpenSCAD](https://github.com/openscad/openscad) and its [WASM port](https://github.com/DSchroer/openscad-wasm). The pinned binary is downloaded unmodified. When redistributing it, provide the complete corresponding source, including the build's dependencies and scripts, or another GPL-compliant source offer. An upstream repository link alone does not establish that obligation has been met for a distributed binary.
+
+The pinned WASM identifies its compiler revision as `ce5039f8a` ([full commit](https://github.com/openscad/openscad/commit/ce5039f8a9545ad5a8cf197b3ca11c0939bc67f1)); its release recipe is in that revision's `.circleci/config.yml`. The build uses an external `openscad/wasm-base` image. This repository has not verified a complete matching dependency source archive. Public Pages deployment therefore stays disabled until the publisher supplies and verifies one, as described in README.md. Changing our source license to GPL would not remove this source-distribution requirement.

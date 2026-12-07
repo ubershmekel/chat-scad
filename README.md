@@ -2,11 +2,15 @@
 
 A minimal TypeScript plugin that opens `.scad` files in an interactive OpenSCAD viewer inside ChatGPT. It uses the official file extension entrypoint, reads the selected file through the host, compiles with the existing OpenSCAD WebAssembly build, and renders its colored mesh with Three.js.
 
-Includes rotation, panning, zoom, automatic camera fitting, loading/error messages, cancellation, STL export, and a collapsible source panel. No framework, database, authentication, server-side compiler, or persistent file storage.
+Includes rotation, panning, zoom, automatic camera fitting, loading/error messages, cancellation, STL/3MF export, and a collapsible source panel. No framework, database, authentication, server-side compiler, or persistent file storage.
+
+Drag to rotate freely through any number of turns, including over either pole; the view can roll instead of stopping at 180°. Right-drag to pan and scroll to zoom.
 
 The preview preserves OpenSCAD's face colors, including its default yellow body and green cut faces, and combines them with ambient occlusion and shadows from an angled inspection light. Subtle procedural surface grain adds fine bumps and sparse glossier flecks; use **Surface grain** to toggle it. These effects scale with the model and update as you orbit. Rendering pauses when the view is stationary to limit the extra GPU work. Colors, grain, and shadows affect only the preview; STL exports retain the original compiled geometry.
 
 The initial view is a 45° diagonal. Directional lights stay fixed relative to the model as you orbit: a side light separates the upper faces, and a separate lower light reveals underside recesses. Ambient fill is kept low so it does not flatten those differences.
+
+Enable **Animate lights** to rotate the light rig slowly around the model (one revolution every three minutes). The camera stays still. Turn it off to freeze the lights at their current angle; animation pauses in a hidden tab. Fixed lighting is the default.
 
 Deep shadows retain some light, and ambient occlusion has a minimum brightness contribution, so cavity shading does not turn colored recesses completely black.
 
@@ -24,13 +28,30 @@ npm.cmd run setup:wasm
 npm.cmd run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). Drag a `.scad` file onto the page, click **Sample**, or use **Open .scad** to select [samples/bracket.scad](samples/bracket.scad). Drop one file at a time; the same 2 MiB source limit applies. The model compiles entirely in a browser worker. Expand **OpenSCAD source** to inspect it, and click **Export STL** to download the original compiled geometry.
+Open [http://localhost:3000](http://localhost:3000). Drag a `.scad` file onto the page, click **Sample**, or use **Open .scad** to select [samples/bracket.scad](samples/bracket.scad). Drop one file at a time; the same 2 MiB source limit applies. The model compiles entirely in a browser worker. Expand **OpenSCAD source** to inspect it. **Export STL** downloads the original geometry; **Export 3MF** includes millimeter units and face colors. Both formats keep the original coordinates, and omit preview grain, shading, and light animation. Slicer support for per-face 3MF colors varies; printer/extruder configuration is not included.
 
 `setup:wasm` downloads the exact official single-threaded compiler archive used by OpenSCAD Playground, verifies its pinned SHA-256, and installs it in ignored `vendor/`. It needs network access once. The WASM binary is about 9.6 MB uncompressed. No CDN is used at runtime.
 
 `dev` builds and starts the server; it does not watch files. After editing TypeScript, HTML, or CSS, stop the server and rerun `npm.cmd run dev`. On other shells, use `npm` in place of `npm.cmd`.
 
 ## Deploy
+
+### GitHub Pages (standalone viewer)
+
+The repository name is **chat-scad**. GitHub Pages can host the standalone viewer at `https://ubershmekel.github.io/chat-scad/`. It supports opening/dropping files, client-side compilation, navigation, and STL/3MF exports. Files stay in browser memory. Asset URLs work under a repository subpath, and the HTML includes the WASM/worker CSP used by the Node deployment.
+
+Pages serves static files; it cannot run `/mcp`. Use the Node deployment below for ChatGPT/Claude integration.
+
+The included [.github/workflows/pages.yml](.github/workflows/pages.yml) builds only the static `dist/public/` artifact and deploys it with the official GitHub Pages actions. To enable deployment:
+
+1. In the GitHub repository, select **Settings → Pages → Source → GitHub Actions**.
+2. Obtain and verify a complete corresponding-source `.tar.gz` archive for the pinned OpenSCAD binary, including its dependency sources and build scripts. The compiler reports revision `ce5039f8a`; the repository source alone is insufficient. We have not yet verified this archive.
+3. Set repository **Actions variables** `OPENSCAD_SOURCE_URL` (HTTPS download URL) and `OPENSCAD_SOURCE_SHA256` (the archive's SHA-256). The Pages build downloads, checksum-verifies, and publishes this archive beside the compiler. The publisher remains responsible for verifying that it is complete and matches this binary.
+4. Run **Actions → Deploy viewer to GitHub Pages → Run workflow**, or push to `main`. Without both source variables, deployment is skipped, so an incomplete binary distribution is not published accidentally.
+
+`npm.cmd run build` produces the standalone assets locally. `npm.cmd run build:pages` additionally requires the source variables above and packages the compiler source for publication. See [GitHub's custom-workflow instructions](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages).
+
+### Node server (MCP integration)
 
 Host one Node process behind an HTTPS reverse proxy. Serve both `/mcp` and the viewer assets from the **same public origin**; all paths are relative to the origin root.
 
@@ -97,7 +118,7 @@ Click .scad in ChatGPT
   → OpenAIExtensions.resources.read({ uri, representation: 'text' })
   → source sent to same-deployment viewer iframe
   → dedicated Worker → OpenSCAD WASM → colored OFF mesh
-  → Three.js BufferGeometry + OrbitControls + surface grain/shadows
+  → Three.js BufferGeometry + TrackballControls + surface grain/shadows
   → Three.js STLExporter serializes the original mesh as binary STL
   → Export → MCP Apps downloadFile
 ```
@@ -108,6 +129,7 @@ Click .scad in ChatGPT
 | `src/bridge.ts` | Official host SDK, selected-file reading, iframe bridge, host export |
 | `src/compiler.worker.ts` | Fresh OpenSCAD instance and in-memory filesystem per compile |
 | `src/off.ts` | Reads compiler geometry and face colors without discarding cut-face colors |
+| `src/export-3mf.ts` | Packages welded mesh geometry and face colors as Core 3MF |
 | `src/viewer.ts` | Rendering, fitting, controls, status/errors and standalone file loading |
 | `scripts/setup-wasm.mjs` | Pinned, checksum-verified upstream compiler installation |
 | `samples/bracket.scad` | Sample with Boolean operations and mounting holes |
@@ -132,10 +154,10 @@ npm.cmd test
 npm.cmd run test:e2e
 ```
 
-Browser tests use installed Google Chrome. If needed, change `channel` in `playwright.config.ts` to `msedge`, or remove it and install Playwright Chromium with `npx.cmd playwright install chromium`. Tests start temporary servers on ports 3000 and 3001; stop your development server first.
+Browser tests use installed Google Chrome. If needed, change `channel` in `playwright.config.ts` to `msedge`, or remove it and install Playwright Chromium with `npx.cmd playwright install chromium`. Tests start temporary servers on ports 3000–3002 and stop them afterward. If those ports are occupied, set `$env:CHAT_SCAD_TEST_PORT = '43100'` to use 43100–43102 instead. A separate static test server checks the Pages artifact at `/chat-scad/` using the document CSP, without MCP or custom response headers.
 
 The tests cover real WASM compilation, valid binary STL downloads, error recovery, official MCP tool/resource metadata, and a strict CSP wrapper embedding the runtime on a different origin. They also check portable source input without OpenAI file capabilities. Host-specific rollout, permissions, and actual ChatGPT/Claude installation require manual acceptance testing.
 
 ## License
 
-GPL-2.0-or-later; see [LICENSE](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md). The compiler is redistributed unmodified from OpenSCAD's official build archive. Preserve its license and satisfy corresponding-source requirements when distributing compiled assets.
+Original chat-scad code is **MIT**, copyright 2026 Yuval Greenfield; see [LICENSE](LICENSE). OpenSCAD is **GPL-2.0-or-later** with its upstream exception, preserved separately in [licenses/OpenSCAD-COPYING.txt](licenses/OpenSCAD-COPYING.txt). MIT is GPL-compatible, but it does not make the complete compiler-containing application MIT-only. Combined distributions must satisfy the applicable GPL terms, including complete corresponding source. See [third-party notices](THIRD_PARTY_NOTICES.md). The Pages deployment remains disabled until the matching compiler/dependency source archive is verified and configured.

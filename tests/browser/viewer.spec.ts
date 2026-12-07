@@ -1,10 +1,31 @@
 import { test, expect } from '@playwright/test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { strFromU8, unzipSync } from 'fflate';
+
+const testPort = Number(process.env.CHAT_SCAD_TEST_PORT ?? 3000);
+const testOrigin = `http://localhost:${testPort}`;
+
+test('Pages artifact compiles and exports under a repository subpath with document CSP', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const responses: { path: string; status: number }[] = [];
+  page.on('response', response => responses.push({ path: new URL(response.url()).pathname, status: response.status() }));
+  await page.goto(`http://localhost:${testPort + 2}/chat-scad/`);
+  await page.getByRole('button', { name: 'Sample', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('triangles', { timeout: 60_000 });
+  for (const file of ['viewer.js', 'viewer.css', 'bracket.scad', 'compiler.worker.js', 'openscad.js', 'openscad.wasm']) {
+    expect(responses).toContainEqual({ path: `/chat-scad/${file}`, status: 200 });
+  }
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export STL', exact: true }).click();
+  expect((await download).suggestedFilename()).toBe('bracket.stl');
+  expect(errors).toEqual([]);
+});
 
 async function resource(sourceMode = false) {
   const client = new Client({ name: 'integration-test', version: '1.0.0' });
-  await client.connect(new StreamableHTTPClientTransport(new URL(`http://localhost:${sourceMode ? 3001 : 3000}/mcp`)));
+  await client.connect(new StreamableHTTPClientTransport(new URL(`http://localhost:${testPort + (sourceMode ? 1 : 0)}/mcp`)));
   try {
     const tools = await client.listTools();
     expect(tools.tools).toHaveLength(sourceMode ? 2 : 1);
@@ -61,6 +82,30 @@ test('standalone compiles actual WASM, fits, navigates, and exports STL', async 
   expect(errors).toEqual([]);
 });
 
+test('vertical rotation continues through repeated pole crossings', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/');
+  await page.locator('#file').setInputFiles({ name: 'asymmetric.scad', mimeType: 'text/plain', buffer: Buffer.from(
+    'color("red") cube([30,20,10]); translate([5,5,10]) color("blue") cube([4,4,8]);',
+  ) });
+  await expect(page.getByRole('status')).toContainText('triangles', { timeout: 60_000 });
+  const box = (await page.locator('canvas').boundingBox())!;
+  let previous: Buffer | undefined;
+  for (let turn = 0; turn < 4; turn++) {
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 4);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height * 3 / 4, { steps: 30 });
+    await page.mouse.up();
+    await page.waitForTimeout(700);
+    const current = await page.locator('canvas').screenshot();
+    if (previous) expect(current.equals(previous)).toBe(false);
+    previous = current;
+  }
+  await expect(page.getByRole('button', { name: 'Fit model' })).toBeEnabled();
+  expect(errors).toEqual([]);
+});
+
 test('invalid source clears the old export and recovers with another file', async ({ page }) => {
   await page.goto('/');
   await page.locator('#file').setInputFiles({ name: 'bad.scad', mimeType: 'text/plain', buffer: Buffer.from('cube([;') });
@@ -69,6 +114,60 @@ test('invalid source clears the old export and recovers with another file', asyn
   await page.locator('#file').setInputFiles({ name: 'cube.scad', mimeType: 'text/plain', buffer: Buffer.from('cube(10);') });
   await expect(page.getByRole('status')).toContainText('12 triangles', { timeout: 60_000 });
   await expect(page.getByRole('alert')).toBeHidden();
+});
+
+test('exports a valid colored 3MF package with original dimensions and shared mesh edges', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#file').setInputFiles({ name: 'colored.scad', mimeType: 'text/plain', buffer: Buffer.from(
+    'difference() { cube(10); translate([3,3,8]) cube([4,4,3]); }',
+  ) });
+  await expect(page.getByRole('status')).toContainText('triangles', { timeout: 60_000 });
+  const pending = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export 3MF' }).click();
+  const download = await pending;
+  expect(download.suggestedFilename()).toBe('colored.3mf');
+  const stream = await download.createReadStream();
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream!) chunks.push(chunk);
+  const archive = unzipSync(Buffer.concat(chunks));
+  const info = await page.evaluate((xml) => {
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    if (doc.querySelector('parsererror')) throw new Error('Invalid 3MF XML');
+    const vertices = Array.from(doc.querySelectorAll('vertex')).map((vertex) => ['x', 'y', 'z'].map((axis) => Number(vertex.getAttribute(axis))));
+    const edges = new Map<string, number>();
+    for (const face of doc.querySelectorAll('triangle')) {
+      const indices = ['v1', 'v2', 'v3'].map((attr) => Number(face.getAttribute(attr)));
+      if (!indices.every((index) => Number.isInteger(index) && index >= 0 && index < vertices.length)) throw new Error('Invalid vertex reference');
+      for (let i = 0; i < 3; i++) {
+        const key = [indices[i], indices[(i + 1) % 3]].sort((a, b) => a - b).join(',');
+        edges.set(key, (edges.get(key) ?? 0) + 1);
+      }
+    }
+    return { unit: doc.documentElement.getAttribute('unit'), colors: Array.from(doc.querySelectorAll('base')).map((base) => base.getAttribute('displaycolor')),
+      minimum: [0, 1, 2].map((axis) => Math.min(...vertices.map((v) => v[axis]))),
+      maximum: [0, 1, 2].map((axis) => Math.max(...vertices.map((v) => v[axis]))),
+      closed: Array.from(edges.values()).every((count) => count === 2),
+    };
+  }, strFromU8(archive['3D/3dmodel.model']));
+  expect(info).toEqual({ unit: 'millimeter', colors: expect.arrayContaining(['#F9D72CFF', '#9DCB51FF']), minimum: [0, 0, 0], maximum: [10, 10, 10], closed: true });
+});
+
+test('lights move slowly when enabled and freeze when disabled', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/');
+  await page.locator('#file').setInputFiles({ name: 'cube.scad', mimeType: 'text/plain', buffer: Buffer.from('cube(10);') });
+  await expect(page.getByRole('status')).toContainText('12 triangles', { timeout: 60_000 });
+  await expect(page.getByLabel('Animate lights')).not.toBeChecked();
+  const initial = await page.locator('canvas').screenshot();
+  await page.getByLabel('Animate lights').check();
+  await page.waitForTimeout(1500);
+  expect((await page.locator('canvas').screenshot()).equals(initial)).toBe(false);
+  await page.getByLabel('Animate lights').uncheck();
+  const frozen = await page.locator('canvas').screenshot();
+  await page.waitForTimeout(400);
+  expect((await page.locator('canvas').screenshot()).equals(frozen)).toBe(true);
+  expect(errors).toEqual([]);
 });
 
 test('file drops compile locally, show a drop target, and validate the extension', async ({ page }) => {
@@ -96,7 +195,7 @@ test('file drops compile locally, show a drop target, and validate the extension
   await page.locator('canvas').dispatchEvent('drop', { dataTransfer: invalid });
   await expect(page.getByRole('alert')).toContainText('Choose an OpenSCAD .scad file.');
   await expect(page.getByRole('button', { name: 'Export STL' })).toBeDisabled();
-  await expect(page).toHaveURL('http://localhost:3000/');
+  await expect(page).toHaveURL(`${testOrigin}/`);
   await invalid.dispose();
 });
 
@@ -133,10 +232,12 @@ test('half-millimeter bottom recesses are darker than an otherwise identical fla
   const box = (await page.locator('canvas').boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - box.height * 0.31, { steps: 30 });
+  // Trackball rotation includes inertia. Keep this an angled underside view,
+  // rather than rotating all the way to a perpendicular bottom view.
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - box.height * 0.29, { steps: 30 });
   await page.mouse.up();
   await expect.poll(centerBrightness).toBeGreaterThan(30);
-  // Let orbit damping settle before comparing the same camera orientation.
+  // Let trackball damping settle before comparing the same camera orientation.
   await page.waitForTimeout(700);
   const flat = await centerBrightness();
   await load('color("white") difference() { cube([60,60,10], center=true); translate([0,0,-5]) cube([4,4,1], center=true); }');
@@ -229,13 +330,13 @@ for (const sourceMode of [false, true]) test(`sandboxed host ${sourceMode ? 'por
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   const content = await resource(sourceMode);
-  const origin = `http://localhost:${sourceMode ? 3001 : 3000}`;
+  const origin = `http://localhost:${testPort + (sourceMode ? 1 : 0)}`;
   expect(content._meta?.ui).toEqual({ csp: { frameDomains: [origin], resourceDomains: [], connectDomains: [] } });
   if (!('text' in content)) throw new Error('Expected HTML');
   const ui = content.text;
   // Use a real local response so Chrome classifies the parent as local too.
   // Route.fulfill creates a public address-space document, even for loopback.
-  await page.goto('http://127.0.0.1:3000/healthz');
+  await page.goto(`http://127.0.0.1:${testPort}/healthz`);
   await page.setContent('<html><body></body></html>');
   await page.evaluate(({ html, sourceMode, origin }) => {
     const state = window as unknown as { reads: unknown[]; exports: unknown[] };
@@ -271,6 +372,10 @@ for (const sourceMode of [false, true]) test(`sandboxed host ${sourceMode ? 'por
   await expect(viewer.locator('#filename')).toHaveText('host-cube.scad');
   await viewer.getByRole('button', { name: 'Export STL' }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { exports: unknown[] }).exports.length)).toBe(1);
+  await viewer.getByRole('button', { name: 'Export 3MF' }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { exports: unknown[] }).exports.length)).toBe(2);
+  const types = await page.evaluate(() => (window as unknown as { exports: Array<{ contents: Array<{ resource: { mimeType: string } }> }> }).exports.map((item) => item.contents[0].resource.mimeType));
+  expect(types).toEqual(['model/stl', 'model/3mf']);
   const reads = await page.evaluate(() => (window as unknown as { reads: unknown[] }).reads);
   expect(reads).toEqual(sourceMode ? [] : [{ uri: 'opaque://selected-file', _meta: { 'openai/resource': { representation: 'text' } } }]);
   await page.screenshot({ path: `test-results/${sourceMode ? 'portable' : 'host'}-preview.png` });

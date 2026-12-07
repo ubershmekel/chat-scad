@@ -68,9 +68,11 @@ ChatGPT's current documentation permits iframe pages from the MCP server's own r
 
 References: [MCP Apps CSP types](https://github.com/modelcontextprotocol/ext-apps/blob/main/src/spec.types.ts), [WASM support proposal](https://github.com/modelcontextprotocol/ext-apps/issues/605), [worker support proposal](https://github.com/modelcontextprotocol/ext-apps/issues/566), [OpenAI iframe guidance](https://developers.openai.com/plugins/build/chatgpt-ui#configure-content-security-policy-csp).
 
-## STL export
+## Model export
 
-In standalone mode, export uses a local Blob download. In an embedded host, the child transfers the STL bytes back to the wrapper, which calls `app.downloadFile()` with an embedded `model/stl` resource. A sandboxed anchor download is not assumed to work. Hosts without the download capability see a disabled export button; host cancellation/denial is displayed as an error. Host resource/message size limits may restrict large exports below the prototype's mesh limit.
+In standalone mode, export uses a local Blob download. In an embedded host, the child transfers the selected file bytes back to the wrapper, which calls `app.downloadFile()` with an embedded `model/stl` or `model/3mf` resource. A sandboxed anchor download is not assumed to work. Hosts without the download capability see disabled export buttons; host cancellation/denial is displayed as an error. Host resource/message size limits may restrict large exports below the prototype's mesh limit.
+
+3MF uses the [Core package format](https://github.com/3MFConsortium/spec_core): a ZIP with a model part, content types, and a package relationship. Shared vertices are welded, units are millimeters, and compiler colors are preserved as base-material face properties. It includes no slicer-specific printer configuration or preview texture.
 
 ## ChatGPT plans and platforms
 

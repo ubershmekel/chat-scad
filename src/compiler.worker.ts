@@ -2,6 +2,7 @@ import { MAX_SOURCE_BYTES, MAX_STL_BYTES } from './shared.js';
 import { parseOff } from './off.js';
 import { BufferAttribute, BufferGeometry, Mesh } from 'three';
 import { STLExporter } from 'three/addons/exporters/STLExporter.js';
+import { export3mf } from './export-3mf.js';
 
 // Keep the upstream Emscripten loader separate. It finds its .wasm beside itself.
 // A fresh worker per compilation also isolates the compiler's exit/runtime state.
@@ -36,9 +37,10 @@ worker.onmessage = async ({ data }) => {
     const model = new Mesh(geometry);
     const output = new STLExporter().parse(model, { binary: true });
     const stl = output.buffer as ArrayBuffer;
+    const threeMf = export3mf(positions, colors).buffer;
     geometry.dispose();
     if (!Array.isArray(model.material)) model.material.dispose();
-    worker.postMessage({ type: 'done', stl, positions: positions.buffer, colors: colors.buffer, log: logs.join('\n') }, [stl, positions.buffer, colors.buffer]);
+    worker.postMessage({ type: 'done', stl, threeMf, positions: positions.buffer, colors: colors.buffer, log: logs.join('\n') }, [stl, threeMf, positions.buffer, colors.buffer]);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     worker.postMessage({ type: 'error', message: [message, ...logs].join('\n') });

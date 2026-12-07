@@ -18,6 +18,8 @@ await Promise.all([
   cp('vendor/openscad.js', 'dist/public/openscad.js'),
   cp('vendor/openscad.wasm', 'dist/public/openscad.wasm'),
   cp('vendor/COPYING', 'dist/public/OPENSCAD-COPYING.txt'),
+  cp('LICENSE', 'dist/public/LICENSE.txt'),
+  cp('THIRD_PARTY_NOTICES.md', 'dist/public/THIRD_PARTY_NOTICES.md'),
   cp('samples/bracket.scad', 'dist/public/bracket.scad'),
 ]);
 const js = (await readFile('dist/bridge.js', 'utf8')).replace(/<\/script/gi, '<\\/script');

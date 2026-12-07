@@ -1,0 +1,50 @@
+name: Deploy viewer to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # Serving WASM distributes OpenSCAD. Supply its complete corresponding source
+    # (including dependencies/build scripts) before enabling public deployment.
+    if: ${{ vars.OPENSCAD_SOURCE_URL != '' && vars.OPENSCAD_SOURCE_SHA256 != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run setup:wasm
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build:pages
+        env:
+          OPENSCAD_SOURCE_URL: ${{ vars.OPENSCAD_SOURCE_URL }}
+          OPENSCAD_SOURCE_SHA256: ${{ vars.OPENSCAD_SOURCE_SHA256 }}
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist/public
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v5
+        id: deployment

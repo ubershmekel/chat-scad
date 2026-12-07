@@ -20,5 +20,5 @@ for (const name of ['openscad.js', 'openscad.wasm']) {
 // Keep the upstream compiler's license next to the redistributed binary.
 // The pinned binary predates the playground's current source revision. Use the
 // checked-in GPL text instead of depending on a moving upstream license URL.
-await writeFile('vendor/COPYING', await readFile('LICENSE'));
+await writeFile('vendor/COPYING', await readFile('licenses/OpenSCAD-COPYING.txt'));
 console.log(`Installed verified OpenSCAD WASM (${files['openscad.wasm'].length} bytes).`);
