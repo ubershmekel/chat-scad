@@ -39,14 +39,14 @@
     <div class="statusbar"><span id="status" role="status" aria-live="polite">Drop a .scad file here or choose Open .scad.</span><button id="cancel" type="button" hidden>Cancel</button></div>
     <section id="bottom-panel" aria-label="Model controls">
       <div role="tablist" aria-label="Model panels">
-        <button id="view" type="button" role="tab" aria-selected="true" aria-controls="view-panel">View</button>
+        <button id="sample" type="button" role="tab" aria-selected="true" aria-controls="sample-panel">Sample</button>
+        <button id="view" type="button" role="tab" aria-selected="false" aria-controls="view-panel" tabindex="-1">View</button>
         <button id="params-tab" type="button" role="tab" aria-selected="false" aria-controls="params-panel" tabindex="-1">Params</button>
         <button id="source-tab" type="button" role="tab" aria-selected="false" aria-controls="source-panel" tabindex="-1">Source</button>
-        <button id="sample" type="button" role="tab" aria-selected="false" aria-controls="sample-panel" tabindex="-1">Sample</button>
         <button id="export-tab" type="button" role="tab" aria-selected="false" aria-controls="export-panel" tabindex="-1">Export</button>
       </div>
       <div class="panel-content">
-        <section id="view-panel" role="tabpanel" aria-labelledby="view" tabindex="0">
+        <section id="view-panel" role="tabpanel" aria-labelledby="view" tabindex="0" hidden>
           <div class="view-toggles">
             <button id="fit" type="button" disabled>Zoom to fit</button>
             <fieldset class="view-settings"><legend>Animation</legend>
@@ -78,7 +78,7 @@
           <details id="log-panel" hidden><summary>Compiler output</summary><pre id="log"></pre></details>
           <p class="panel-hint"><a href="./LICENSE.txt">Viewer code: MIT</a> · <a href="./OPENSCAD-COPYING.txt">OpenSCAD: GPL</a> · <a href="https://github.com/ubershmekel/chat-scad">Source &amp; notices</a></p>
         </section>
-        <section id="sample-panel" role="tabpanel" aria-labelledby="sample" tabindex="0" hidden>
+        <section id="sample-panel" role="tabpanel" aria-labelledby="sample" tabindex="0">
           <h2>Sample models</h2>
           <p class="panel-hint">Choose an example to open in the viewer.</p>
           <ul class="sample-list">__SAMPLE_LINKS__</ul>

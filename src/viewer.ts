@@ -410,6 +410,7 @@ function refreshModules(preserveVisibility = false) {
 }
 
 function loadSource(source: string, fileName: string) {
+  if ($('#sample').getAttribute('aria-selected') === 'true') selectTab('view');
   sourceEditor.value = source;
   name = safeName(fileName);
   $('#filename').textContent = name;
@@ -618,6 +619,7 @@ async function openUrl(value: string) {
 if (embedded) {
   $('#open-file').hidden = true;
   $('#sample').hidden = true;
+  selectTab('view');
   status.textContent = 'Waiting for selected file…';
   window.addEventListener('message', ({ source, origin, data }) => {
     if (source !== window.parent || data?.channel !== channel) return;

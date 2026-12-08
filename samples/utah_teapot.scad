@@ -29,7 +29,8 @@ function radial_ring(p,n) = [for(q=[0:3],j=[0:n-1])
              [0.56*p[0],p[0],p[1]],[0,p[0],p[1]]],j/n),90*q)];
 
 // Closed ring loft. Winding is clockwise viewed from outside, as OpenSCAD expects.
-module loft(rings, reverse=false) {
+// Body, lid, handle, and spout rings all follow this same winding.
+module loft(rings) {
     m=len(rings[0]); k=len(rings);
     pts=[for(r=rings,p=r) p];
     sides=[for(i=[0:k-2],j=[0:m-1]) each
@@ -41,7 +42,7 @@ module loft(rings, reverse=false) {
         [for(j=[0:m-1]) [k*m,j,(j+1)%m]],
         [for(j=[0:m-1]) [k*m+1,(k-1)*m+(j+1)%m,(k-1)*m+j]]);
     polyhedron(points=concat(pts,[sumv(rings[0])/m,sumv(rings[k-1])/m]),
-        faces=reverse ? [for(f=faces) [f[2],f[1],f[0]]] : faces,
+        faces=faces,
         convexity=12);
 }
 
@@ -90,11 +91,11 @@ module teapot(diameter=body_diameter,n=segments) {
         if(show_handle) {
             r=tube_rings(handle_rows,n);
             loft(concat([shift_ring(r[0],[.25,0,0])],r,
-                         [shift_ring(r[len(r)-1],[.25,0,0])]),true);
+                         [shift_ring(r[len(r)-1],[.25,0,0])]));
         }
         if(show_spout) {
             r=tube_rings(spout_rows,n);
-            loft(concat([shift_ring(r[0],[-.25,0,0])],r),true);
+            loft(concat([shift_ring(r[0],[-.25,0,0])],r));
         }
     }
 }

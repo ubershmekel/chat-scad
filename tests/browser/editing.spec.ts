@@ -10,7 +10,10 @@ test('bottom tabs keep the canvas unobscured and support keyboard navigation', a
   const toolbar = page.getByRole('navigation', { name: 'Viewer controls' });
   await expect(toolbar.getByRole('button')).toHaveText(['Open .scad']);
   await expect(toolbar.getByRole('checkbox')).toHaveCount(0);
-  await expect(page.getByRole('tab')).toHaveText(['View', 'Params', 'Source', 'Sample', 'Export']);
+  await expect(page.getByRole('tab')).toHaveText(['Sample', 'View', 'Params', 'Source', 'Export']);
+  await expect(page.getByRole('tab', { name: 'Sample', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tabpanel', { name: 'Sample', exact: true }).getByRole('link', { name: 'utah_teapot.scad', exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: 'View', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Zoom to fit' })).toBeDisabled();
   await expect(page.getByRole('checkbox', { name: 'Auto rotate model' })).toBeChecked();
   await page.locator('#file').setInputFiles({ name: 'parts.scad', mimeType: 'text/plain', buffer: Buffer.from(parts) });
@@ -39,6 +42,9 @@ test('bottom tabs keep the canvas unobscured and support keyboard navigation', a
     'Export STLGeometry for 3D printing', 'Export 3MFGeometry with face colors', 'Download .scadEditable source with visibility choices',
   ]);
   await page.keyboard.press('Home');
+  await expect(page.getByRole('tab', { name: 'Sample', exact: true })).toBeFocused();
+  await expect(page.getByRole('tabpanel', { name: 'Sample', exact: true })).toBeVisible();
+  await page.keyboard.press('ArrowRight');
   await expect(view).toBeVisible();
   expect(await page.locator('canvas').boundingBox()).toEqual(canvas);
   await expect(page.locator('dialog')).toHaveCount(0);
@@ -56,7 +62,7 @@ for (const base of [`http://localhost:${port}/`, `http://localhost:${port + 2}/c
   test(`Sample lists and serves every repository example at ${base}`, async ({ page }) => {
     const samples = (await readdir(new URL('../../samples/', import.meta.url))).filter(name => /\.scad$/i.test(name)).sort();
     await page.goto(base);
-    await page.getByRole('tab', { name: 'Sample', exact: true }).click();
+    await expect(page.getByRole('tab', { name: 'Sample', exact: true })).toHaveAttribute('aria-selected', 'true');
     const links = page.getByRole('tabpanel', { name: 'Sample', exact: true }).getByRole('link');
     await expect(links).toHaveText(samples);
     for (const name of samples) {
@@ -69,6 +75,7 @@ for (const base of [`http://localhost:${port}/`, `http://localhost:${port + 2}/c
     await page.getByRole('link', { name: 'wide_dreidel_v6.scad', exact: true }).click();
     await expect(page).toHaveURL(new URL('?open=./wide_dreidel_v6.scad', base).href);
     await expect(page.getByRole('status')).toContainText('triangles', { timeout: 60_000 });
+    await expect(page.getByRole('tabpanel', { name: 'View', exact: true })).toBeVisible();
   });
 }
 
