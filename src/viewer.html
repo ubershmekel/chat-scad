@@ -29,7 +29,14 @@
 <body>
   <main>
     <header>
-      <div class="brand"><img class="brand-logo" src="./logo.svg" alt="" width="56" height="44"><div><strong>OpenSCAD preview</strong><span id="filename">No file selected</span></div></div>
+      <div class="brand">
+        <a class="brand-home" href="./" aria-label="Home"><img class="brand-logo" src="./logo.svg" alt="" width="56" height="44"></a>
+        <div>
+          <strong>OpenSCAD preview</strong>
+          <span id="filename">No file selected</span>
+          <a class="source-link" href="https://github.com/ubershmekel/chat-scad">(source on github)</a>
+        </div>
+      </div>
       <nav aria-label="Viewer controls">
         <button id="open-file" type="button">Open .scad</button>
         <input id="file" type="file" accept=".scad" aria-label="Open SCAD file" hidden>

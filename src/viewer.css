@@ -6,7 +6,9 @@ header { padding: 14px 18px; border-bottom: 1px solid #304252; display: flex; al
 header strong { font-size: 15px; font-weight: 650; }
 .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .brand > div { min-width: 0; }
+.brand-home { display: flex; flex-shrink: 0; border-radius: 8px; }
 .brand-logo { flex-shrink: 0; padding: 5px; border-radius: 8px; background: #f5f7fc; object-fit: contain; }
+.source-link { display: block; font-size: 12px; color: #bdeaff; }
 #filename { display: block; font-size: 12px; color: #a6b9ca; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 nav { display: flex; gap: 8px; flex-wrap: wrap; }
 button { font: inherit; font-size: 13px; padding: 6px 10px; cursor: pointer; }
