@@ -5,12 +5,14 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { COMPILE_TIMEOUT_MS, MAX_SOURCE_BYTES, safeName } from './shared.js';
+import { COMPILE_TIMEOUT_MS, MAX_SOURCE_BYTES, MAX_STL_BYTES, safeName } from './shared.js';
 import type { CompileResult } from './shared.js';
 import { applyModuleVisibility, findModules } from './scad-modules.js';
 import type { ScadModule } from './scad-modules.js';
 import { ParamsPanel } from './params-panel.js';
 import { applyUrlParameters, syncModelUrl } from './model-url.js';
+import { objectMeshes } from './export-parts.js';
+import { export3mfObjects } from './export-3mf.js';
 
 declare const BUILD_VERSION: string;
 
@@ -20,6 +22,9 @@ const status = $('#status');
 const errorBox = $('#error');
 const exportButton = $<HTMLButtonElement>('#export');
 const export3mfButton = $<HTMLButtonElement>('#export-3mf');
+const parts3mfButton = $<HTMLButtonElement>('#export-parts-3mf');
+const partsStatus = $('#parts-export-status');
+let compiledMesh: { positions: Float32Array; colors: Float32Array; components: Uint32Array[] } | undefined;
 const fitButton = $<HTMLButtonElement>('#fit');
 const cancelButton = $<HTMLButtonElement>('#cancel');
 const sourceEditor = $<HTMLTextAreaElement>('#source');
@@ -295,6 +300,8 @@ function initializeScene() {
   renderer.domElement.addEventListener('webglcontextlost', (event) => {
     event.preventDefault();
     stopWorker();
+    compiledMesh = undefined;
+    refreshExportObjects();
     stl = undefined;
     threeMf = undefined;
     updateExport();
@@ -310,6 +317,8 @@ function clearModel() {
     mesh.material.dispose();
     mesh = undefined;
   }
+  compiledMesh = undefined;
+  refreshExportObjects();
   stl = undefined;
   threeMf = undefined;
   if (renderer) renderer.shadowMap.needsUpdate = true;
@@ -338,7 +347,7 @@ function fit() {
 }
 function renderMesh(data: Extract<CompileResult, { type: 'done' }>) {
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(data.positions), 3));
+  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(data.positions).slice(), 3));
   geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(data.colors), 3));
   const positions = geometry.getAttribute('position');
   if (!positions || positions.count === 0) { geometry.dispose(); throw new Error('The model contains no 3D triangles.'); }
@@ -381,12 +390,43 @@ function stopWorker() {
   cancelButton.hidden = true;
 }
 function updateExport() {
-  exportButton.disabled = !stl || !canExport || exportPending;
-  export3mfButton.disabled = !threeMf || !canExport || exportPending;
+  const busy = exportPending;
+  exportButton.disabled = !stl || !canExport || busy;
+  export3mfButton.disabled = !threeMf || !canExport || busy;
   exportButton.title = canExport ? '' : 'This host does not support file downloads. Use the standalone viewer to export.';
   export3mfButton.title = exportButton.title;
-  saveSourceButton.disabled = !sourceEditor.value || !canExport || exportPending;
+  saveSourceButton.disabled = !sourceEditor.value || !canExport || busy;
   saveSourceButton.title = exportButton.title;
+  const multipleObjects = (compiledMesh?.components.length ?? 0) > 1;
+  parts3mfButton.hidden = !multipleObjects;
+  parts3mfButton.disabled = !multipleObjects || !canExport || busy;
+  parts3mfButton.title = exportButton.title;
+}
+
+function refreshExportObjects() {
+  const multipleObjects = (compiledMesh?.components.length ?? 0) > 1;
+  $('#parts-export').hidden = !multipleObjects;
+  const list = $('#export-parts-list');
+  list.replaceChildren();
+  partsStatus.textContent = '';
+  if (!multipleObjects) return;
+  compiledMesh?.components.forEach((faces, index) => {
+    const row = document.createElement('div');
+    row.className = 'export-object';
+    const label = document.createElement('label');
+    label.textContent = `Object ${index + 1}`;
+    const input = document.createElement('input');
+    input.id = `export-object-${index}`;
+    input.type = 'text';
+    input.value = label.textContent;
+    input.maxLength = 150;
+    label.htmlFor = input.id;
+    const info = document.createElement('span');
+    info.className = 'panel-hint';
+    info.textContent = `${faces.length.toLocaleString()} triangles`;
+    row.append(label, input, info);
+    list.append(row);
+  });
 }
 function refreshModules(preserveVisibility = false) {
   const hiddenIndices = new Set(modules.flatMap((module, index) => hiddenModules.has(module.id) ? [index] : []));
@@ -482,6 +522,8 @@ function compile(source: string) {
       if (data.type === 'error') { status.textContent = 'Compilation failed.'; showError(data.message); return; }
       try {
         const triangles = renderMesh(data);
+        compiledMesh = { positions: new Float32Array(data.positions), colors: new Float32Array(data.colors), components: data.components.map(buffer => new Uint32Array(buffer)) };
+        refreshExportObjects();
         stl = data.stl;
         threeMf = data.threeMf;
         updateExport();
@@ -541,7 +583,7 @@ saveSourceButton.onclick = () => {
 };
 function exportModel(format: 'stl' | '3mf') {
   const bytes = format === 'stl' ? stl : threeMf;
-  if (!bytes || exportPending) return;
+  if (!bytes || exportPending || !canExport) return;
   const filename = name.replace(/\.scad$/i, '') + `.${format}`;
   const mimeType = format === 'stl' ? 'model/stl' : 'model/3mf';
   if (embedded) {
@@ -556,6 +598,27 @@ function exportModel(format: 'stl' | '3mf') {
 }
 exportButton.onclick = () => exportModel('stl');
 export3mfButton.onclick = () => exportModel('3mf');
+
+function exportObjects() {
+  if (!canExport || exportPending || !compiledMesh || compiledMesh.components.length < 2) return;
+  try {
+    const names = Array.from(document.querySelectorAll<HTMLInputElement>('#export-parts-list input'), input => input.value);
+    const { positions, colors, components } = compiledMesh;
+    const bytes = export3mfObjects(objectMeshes(positions, colors, components, names)).buffer;
+    if (bytes.byteLength > MAX_STL_BYTES) throw new Error('Object export exceeds the 64 MiB limit.');
+    const filename = name.replace(/\.scad$/i, '') + '-multi-object.3mf';
+    const mimeType = 'model/3mf';
+    if (embedded) {
+      exportPending = true;
+      updateExport();
+      send({ type: 'export', bytes, mimeType, name: filename }, [bytes]);
+    } else download(bytes, filename, mimeType);
+    partsStatus.textContent = `Exported ${components.length} object${components.length === 1 ? '' : 's'} from the visible layout.`;
+  } catch (error) {
+    partsStatus.textContent = `Object export failed: ${error instanceof Error ? error.message : error}`;
+  }
+}
+parts3mfButton.onclick = exportObjects;
 async function openFile(file: File) {
   const revision = ++loadRevision;
   fetchController?.abort();

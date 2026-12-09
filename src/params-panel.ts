@@ -34,6 +34,21 @@ export class ParamsPanel {
       const id = `param-${index}`;
       label.htmlFor = id;
       label.textContent = parameter.name;
+      if (parameter.kind === 'string' && parameter.options.length) {
+        const select = document.createElement('select');
+        select.id = id;
+        select.className = 'param-input';
+        for (const value of new Set([parameter.value, ...parameter.options])) {
+          const option = document.createElement('option');
+          option.value = option.textContent = value;
+          select.append(option);
+        }
+        select.value = parameter.value;
+        select.onchange = () => this.commit(index, select.value);
+        row.append(label, select);
+        this.container.append(row);
+        return;
+      }
       const input = parameter.kind === 'expression' ? document.createElement('textarea') : document.createElement('input');
       input.id = id;
       input.className = 'param-input';
@@ -100,15 +115,6 @@ export class ParamsPanel {
           input.setAttribute('aria-description', 'OpenSCAD expression');
         } else {
           input.type = 'text';
-          if (parameter.kind === 'string' && parameter.options.length) {
-            const list = document.createElement('datalist');
-            list.id = `${id}-options`;
-            input.setAttribute('list', list.id);
-            for (const value of parameter.options) {
-              const option = document.createElement('option'); option.value = value; list.append(option);
-            }
-            row.append(list);
-          }
         }
         const apply = () => {
           if (parameter.kind === 'expression' && !input.value.trim()) {

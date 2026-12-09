@@ -77,18 +77,21 @@ test('Params edits numbers, recenters sliders on release, and preserves hidden m
   await page.screenshot({ path: 'test-results/params-mobile.png' });
 });
 
-test('dreidel part has editable native string suggestions and updates the actual model', async ({ page }) => {
+test('dreidel part select shows all modes and supports keyboard selection without clearing its value', async ({ page }) => {
   await page.goto('/?open=./wide_dreidel_v6.scad');
   await expect(page.getByRole('status')).toContainText('triangles', { timeout: 60_000 });
   await page.getByRole('tab', { name: 'Params', exact: true }).click();
   const part = page.getByRole('combobox', { name: 'part', exact: true });
   await expect(part).toHaveValue('plate');
-  expect(await page.locator('datalist option').evaluateAll(options => options.map(option => (option as HTMLOptionElement).value))).toEqual([
+  expect(await part.locator('option').evaluateAll(options => options.map(option => (option as HTMLOptionElement).value))).toEqual([
     'plate', 'pyramid', 'handle', 'handle_upright', 'assembled', 'fit_tests',
   ]);
   await page.screenshot({ path: 'test-results/params-dreidel.png' });
   const original = await page.getByRole('status').innerText();
-  await part.fill('handle'); await part.press('Enter');
+  await part.focus();
+  await part.press('h');
+  await part.press('Enter');
+  await expect(part).toHaveValue('handle');
   await expect(page.locator('#source')).toHaveValue(/part = "handle"; \/\/ \[plate,pyramid/);
   await expect(page.getByRole('status')).toContainText('triangles', { timeout: 60_000 });
   expect((await page.getByRole('status').innerText()).split(' triangles')[0]).not.toBe(original.split(' triangles')[0]);
@@ -104,10 +107,10 @@ echo(s); cube(2);`;
   await page.getByRole('tab', { name: 'Params', exact: true }).click();
   const input = page.getByRole('combobox', { name: 's', exact: true });
   await expect(input).toHaveValue('☺ 🚀');
-  expect(await page.locator('datalist option').evaluateAll(options => options.map(option => (option as HTMLOptionElement).value))).toEqual(['☺', '🚀']);
-  await input.fill('☺ 🚀!'); await input.press('Enter');
+  expect(await input.locator('option').evaluateAll(options => options.map(option => (option as HTMLOptionElement).value))).toEqual(['☺ 🚀', '☺', '🚀']);
+  await input.selectOption('🚀');
   await expect(page.getByRole('status')).toContainText('triangles', { timeout: 60_000 });
-  await expect(page.locator('#log')).toContainText('ECHO: "☺ 🚀!"');
+  await expect(page.locator('#log')).toContainText('ECHO: "🚀"');
 });
 
 test('a cached page restores a responsive viewer when navigating Back', async ({ playwright, baseURL }) => {

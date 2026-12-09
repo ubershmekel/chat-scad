@@ -362,7 +362,7 @@ for (const sourceMode of [false, true]) test(`sandboxed host ${sourceMode ? 'por
         hostCapabilities: { experimental: sourceMode ? {} : { 'openai/resource': {} }, serverResources: {}, downloadFile: {} }, hostContext: {},
       });
       else if (message.method === 'ui/notifications/initialized') frame.contentWindow!.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/tool-input', params: { arguments: sourceMode
-        ? { source: 'cube([20, 15, 10]);', name: 'host-cube.scad' }
+        ? { source: 'cube([20, 15, 10]); translate([30,0,0]) cube(3);', name: 'host-cube.scad' }
         : { file: { name: 'host-cube.scad', resourceUri: 'opaque://selected-file' } } } }, '*');
       else if (message.method === 'resources/read') {
         state.reads.push(message.params);
@@ -374,7 +374,7 @@ for (const sourceMode of [false, true]) test(`sandboxed host ${sourceMode ? 'por
   const viewer = page.frameLocator('#mcp-app').frameLocator('iframe');
   await expect(page.frameLocator('#mcp-app').locator('iframe')).toBeAttached({ timeout: 5000 });
   await expect(viewer.getByRole('status')).not.toHaveText('Waiting for selected file…', { timeout: 5000 });
-  await expect(viewer.getByRole('status')).toContainText('12 triangles', { timeout: 60_000 });
+  await expect(viewer.getByRole('status')).toContainText(sourceMode ? '24 triangles' : '12 triangles', { timeout: 60_000 });
   await expect(viewer.locator('#filename')).toHaveText('host-cube.scad');
   await exportFile(viewer, 'Export STL');
   await expect.poll(() => page.evaluate(() => (window as unknown as { exports: unknown[] }).exports.length)).toBe(1);
@@ -387,6 +387,16 @@ for (const sourceMode of [false, true]) test(`sandboxed host ${sourceMode ? 'por
   expect(types).toEqual(['model/stl', 'model/3mf', 'text/plain']);
   const reads = await page.evaluate(() => (window as unknown as { reads: unknown[] }).reads);
   expect(reads).toEqual(sourceMode ? [] : [{ uri: 'opaque://selected-file', _meta: { 'openai/resource': { representation: 'text' } } }]);
+  if (sourceMode) {
+    await viewer.getByRole('textbox', { name: 'Object 1', exact: true }).fill('Body');
+    await viewer.getByRole('textbox', { name: 'Object 2', exact: true }).fill('Handle');
+    await viewer.getByRole('button', { name: 'Export 3MF multi-object', exact: true }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { exports: unknown[] }).exports.length), { timeout: 60_000 }).toBe(4);
+    const resources = await page.evaluate(() => (window as unknown as { exports: Array<{ contents: Array<{ resource: { mimeType: string; blob: string } }> }> }).exports.slice(3).map(item => item.contents[0].resource));
+    expect(resources.map(item => item.mimeType)).toEqual(['model/3mf']);
+    const model = strFromU8(unzipSync(Buffer.from(resources[0].blob, 'base64'))['3D/3dmodel.model']);
+    expect([...model.matchAll(/<object [^>]+name="([^"]+)"/g)].map(match => match[1])).toEqual(['Body', 'Handle']);
+  }
   await page.screenshot({ path: `test-results/${sourceMode ? 'portable' : 'host'}-preview.png` });
   expect(errors).toEqual([]);
 });

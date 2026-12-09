@@ -3,6 +3,7 @@ import { parseOff } from './off.js';
 import { BufferAttribute, BufferGeometry, Mesh } from 'three';
 import { STLExporter } from 'three/addons/exporters/STLExporter.js';
 import { export3mf } from './export-3mf.js';
+import { findSolidComponents } from './export-parts.js';
 import { loadUpstreamCompiler } from './upstream-compiler.js';
 import { installCompilerFonts, loadCompilerFonts } from './compiler-fonts.js';
 
@@ -42,6 +43,7 @@ worker.onmessage = async ({ data }) => {
     if (!bytes.length) throw new Error('The model is empty; no mesh was produced.');
     if (bytes.length > MAX_STL_BYTES) throw new Error('The compiled mesh exceeds the 64 MiB limit.');
     const { positions, colors } = parseOff(new TextDecoder().decode(bytes));
+    const components = findSolidComponents(positions).map(faces => faces.buffer);
     // Serialize before centering/texturing the preview; export keeps the original geometry.
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new BufferAttribute(positions, 3));
@@ -51,7 +53,7 @@ worker.onmessage = async ({ data }) => {
     const threeMf = export3mf(positions, colors).buffer;
     geometry.dispose();
     if (!Array.isArray(model.material)) model.material.dispose();
-    worker.postMessage({ type: 'done', stl, threeMf, positions: positions.buffer, colors: colors.buffer, log: logs.join('\n') }, [stl, threeMf, positions.buffer, colors.buffer]);
+    worker.postMessage({ type: 'done', stl, threeMf, positions: positions.buffer, colors: colors.buffer, components, log: logs.join('\n') }, [stl, threeMf, positions.buffer, colors.buffer, ...components]);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     worker.postMessage({ type: 'error', message: [message, ...logs].join('\n') });

@@ -10,9 +10,9 @@ header strong { font-size: 15px; font-weight: 650; }
 #filename { display: block; font-size: 12px; color: #a6b9ca; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 nav { display: flex; gap: 8px; flex-wrap: wrap; }
 button { font: inherit; font-size: 13px; padding: 6px 10px; cursor: pointer; }
-button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid #72cefc; outline-offset: 3px; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid #72cefc; outline-offset: 3px; }
 button:disabled { cursor: default; }
-input, textarea { font: inherit; }
+input, select, textarea { font: inherit; }
 input[type="checkbox"] { width: 16px; height: 16px; margin: 0; }
 #viewport { width: 100%; flex: 1 1 0; min-height: 200px; overflow: hidden; position: relative; }
 canvas { display: block; width: 100%; height: 100%; touch-action: none; }
@@ -46,6 +46,11 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.7 ui-monospac
 .export-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 8px; }
 .export-options button { text-align: left; font-size: 14px; padding: 12px; }
 .export-options span { display: block; color: #91a4b7; font-size: 12px; margin-top: 3px; }
+#parts-export { border-top: 1px solid #304252; margin-top: 16px; padding-top: 12px; }
+#parts-export h3 { font-size: 14px; margin: 0; }
+#export-parts-list { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.export-object { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; max-width: 100%; }
+.export-object input { min-width: 0; width: 170px; max-width: 100%; padding: 5px 7px; }
 .view-toggles { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .view-settings { display: flex; flex-wrap: wrap; gap: 10px 18px; min-width: 0; margin: 0; padding: 8px 12px 10px; border: 1px solid #42596e; }
 .view-settings legend { font-size: 12px; color: #b5c9da; }
