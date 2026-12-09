@@ -7,6 +7,13 @@
 - Use `dart format ...` for formatting Dart files; do not use `flutter format`.
 - Flutter and Dart commands may need SDK, Pub, Gradle, Android, and temp cache access outside the repository. If a Flutter/Dart command hangs or shows sandbox/cache access symptoms, rerun it with escalated permissions instead of retrying the same sandboxed command.
 
+## UI consistency
+
+- New controls get their styling from the shared rules and `:root` variables in `src/viewer.css`. If no variable fits a new color, add one there rather than hard-coding it.
+- Use a positively labeled checkbox for on/off settings (for example, "Show shadows"). Use buttons only for actions and tabs.
+- Text must meet WCAG AA contrast (4.5:1), and control borders 3:1, against the adjacent background. Disabled controls are exempt.
+- Before adding a new pattern, match an existing one: visible labels, heading order (h1 → h2 → h3), spacing, and wording.
+
 ## Required workflow for every change
 
 Every change, including documentation and instruction changes, must complete these steps in order:
