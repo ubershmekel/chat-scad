@@ -3,7 +3,8 @@ import type { ScadParameter } from './scad-params.js';
 import { MAX_SOURCE_BYTES, toBase64 } from './shared.js';
 import { deflateSync, Inflate } from 'fflate';
 
-const prefix = 'param.';
+const prefix = 'p.';
+const legacyPrefix = 'param.';
 
 export type UrlModel = { open: string; source: string } | { fragment: true; source: string; compressed?: boolean };
 
@@ -53,29 +54,66 @@ function decompressSource(payload: string): string {
   }
 }
 
-export function hasSourceHash(hash: string): boolean {
-  return hash.startsWith('#source=') || hash.startsWith('#sourcez=');
+function sourceField(hash: string): string | undefined {
+  const fields = hash.replace(/^#/, '').split('&');
+  return fields.find(field => field.startsWith('sourcez=')) ?? fields.find(field => field.startsWith('source='));
 }
 
-/** Decode the entire fragment value, preserving literal +, & and = characters. */
+export function hasSourceHash(hash: string): boolean {
+  return sourceField(hash) !== undefined;
+}
+
+export function hasCompressedSourceHash(hash: string): boolean {
+  return sourceField(hash)?.startsWith('sourcez=') ?? false;
+}
+
+/** Decode source once, preserving literal +; source punctuation such as & must be percent-encoded. */
 export function sourceFromHash(hash: string): string | undefined {
-  if (!hasSourceHash(hash)) return;
+  const field = sourceField(hash);
+  if (field === undefined) return;
   let source: string;
-  if (hash.startsWith('#sourcez=')) source = decompressSource(hash.slice('#sourcez='.length));
+  if (field.startsWith('sourcez=')) source = decompressSource(field.slice('sourcez='.length));
   else {
-    try { source = decodeURIComponent(hash.slice('#source='.length)); }
+    try { source = decodeURIComponent(field.slice('source='.length)); }
     catch { throw new Error('Invalid source link. Encode SCAD text with encodeURIComponent.'); }
   }
   validateSource(source);
   return source;
 }
 
+/** Old query overrides remain readable; fragment overrides take precedence. */
+export function modelUrlParameters(url: URL): URLSearchParams {
+  const parameters = new URLSearchParams();
+  for (const [key, value] of url.searchParams) {
+    if (key.startsWith(legacyPrefix)) parameters.set(prefix + key.slice(legacyPrefix.length), value);
+  }
+  for (const [key, value] of new URLSearchParams(url.hash.slice(1))) {
+    if (key.startsWith(prefix)) parameters.set(key, value);
+  }
+  return parameters;
+}
+
+function clearModelInputs(url: URL) {
+  for (const key of new Set(url.searchParams.keys())) {
+    if (key === 'open' || key.startsWith(legacyPrefix)) url.searchParams.delete(key);
+  }
+  // Keep unrelated fragments byte-for-byte, including bare anchors such as #view.
+  url.hash = url.hash.slice(1).split('&').filter(field => {
+    const key = new URLSearchParams(field).keys().next().value;
+    return key && key !== 'source' && key !== 'sourcez' && !key.startsWith(prefix);
+  }).join('&');
+}
+
+function appendParameters(url: URL, changes: Map<string, string>) {
+  const fields = new URLSearchParams([...changes].sort(([a], [b]) => a.localeCompare(b))
+    .map(([name, value]) => [prefix + name, value]));
+  if (fields.size) url.hash += (url.hash ? '&' : '#') + fields.toString();
+}
+
 /** Embed current source without requiring the original model URL or its parameter overrides. */
 export function compactModelUrl(url: URL, source: string): URL {
   const result = new URL(url);
-  for (const key of new Set(result.searchParams.keys())) {
-    if (key === 'open' || key.startsWith(prefix)) result.searchParams.delete(key);
-  }
+  clearModelInputs(result);
   result.hash = compressedSourceHash(source);
   return result;
 }
@@ -135,27 +173,22 @@ function parameterChanges(original: string, source: string): Map<string, string>
   return reconstructed === source ? changes : undefined;
 }
 
-/** Keep unrelated URL values; fragment models can also share arbitrary source edits. */
+/** Write overrides in the fragment; fragment models can also share arbitrary source edits. */
 export function syncModelUrl(url: URL, model: UrlModel | undefined, source: string): URL {
   const result = new URL(url);
-  for (const key of new Set(result.searchParams.keys())) {
-    if (key === 'open' || key.startsWith(prefix)) result.searchParams.delete(key);
-  }
+  clearModelInputs(result);
   const changes = model && parameterChanges(model.source, source);
-  if (hasSourceHash(result.hash)) result.hash = '';
   if (model && 'fragment' in model) {
     const sharedSource = changes ? model.source : source;
     // Editing can temporarily empty the source or exceed its load limit.
     if (model.compressed && (!sharedSource.trim() || new TextEncoder().encode(sharedSource).length > MAX_SOURCE_BYTES)) return result;
     result.hash = model.compressed ? compressedSourceHash(sharedSource) : 'source=' + encodeURIComponent(sharedSource);
-    if (changes) {
-      for (const [name, value] of [...changes].sort(([a], [b]) => a.localeCompare(b))) result.searchParams.set(prefix + name, value);
-    }
+    if (changes) appendParameters(result, changes);
     return result;
   }
   if (model && 'open' in model && changes) {
     result.searchParams.set('open', model.open);
-    for (const [name, value] of [...changes].sort(([a], [b]) => a.localeCompare(b))) result.searchParams.set(prefix + name, value);
+    appendParameters(result, changes);
   }
   return result;
 }

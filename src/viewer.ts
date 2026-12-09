@@ -11,7 +11,7 @@ import { applyModuleVisibility, findModules } from './scad-modules.js';
 import type { ScadModule } from './scad-modules.js';
 import { ParamsPanel } from './params-panel.js';
 import { findParameters, resetParameters } from './scad-params.js';
-import { applyUrlParameters, compactModelUrl, hasSourceHash, sourceFromHash, syncModelUrl } from './model-url.js';
+import { applyUrlParameters, compactModelUrl, hasCompressedSourceHash, hasSourceHash, modelUrlParameters, sourceFromHash, syncModelUrl } from './model-url.js';
 import type { UrlModel } from './model-url.js';
 import { objectMeshes } from './export-parts.js';
 import { export3mfObjects } from './export-3mf.js';
@@ -828,7 +828,7 @@ async function openUrl(value: string) {
     if (!/\.scad$/i.test(filename)) filename += '.scad';
     if (revision === loadRevision) {
       let modified: string;
-      try { modified = applyUrlParameters(source, new URLSearchParams(location.search)); }
+      try { modified = applyUrlParameters(source, modelUrlParameters(new URL(location.href))); }
       catch (error) {
         cancelButton.hidden = true;
         status.textContent = 'Could not apply URL parameters.';
@@ -884,8 +884,8 @@ else {
     try {
       const source = sourceFromHash(location.hash);
       if (source !== undefined) {
-        loadSource(applyUrlParameters(source, new URLSearchParams(location.search)), 'model.scad', {
-          fragment: true, source, compressed: location.hash.startsWith('#sourcez='),
+        loadSource(applyUrlParameters(source, modelUrlParameters(new URL(location.href))), 'model.scad', {
+          fragment: true, source, compressed: hasCompressedSourceHash(location.hash),
         });
       } else {
         const open = new URLSearchParams(location.search).get('open');
