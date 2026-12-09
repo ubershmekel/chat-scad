@@ -19,7 +19,7 @@ Drop a `.scad` file into the window, choose **Open .scad**, or open **Sample** t
 - **Reset params** in **Params** restores the model’s originally loaded values, including expressions, and clears parameter overrides from the URL. Shared links reset to the underlying model’s defaults. Other source edits and module visibility choices are preserved.
 - **Params** lists top-level variables. Numbers have an input and a 0.5×–2× slider that applies on release, then recenters at 1× around the new value. Strings have editable inputs with native suggestions from comments such as `part = "plate"; // [plate,pyramid,handle]`. Booleans use checkboxes; arrays and calculated expressions remain editable as OpenSCAD text. Changes update the source and render automatically, preserving module visibility choices.
 - Open **Source** to edit, then **Render changes** (Ctrl/⌘ + Enter). Compiler output and errors appear in this tab too. Open **Export** for STL, colored 3MF, or editable `.scad` source.
-- Inside **View**, **Objects** lists the same disconnected solids detected for export. Show or hide each object instantly without recompiling, or use **Show all objects** to restore the layout. **Export** has independent object checkboxes for STL and both 3MF formats, plus optional names shared with View. Touching or fused geometry stays together. Object names, visibility, and export selections reset on each render.
+- Name objects in source with `part("Body") { ... }` and `part("Handle") { ... }`. Named parts stay separate even when touching or overlapping; their names appear in **View** and **Export**, with no naming fields. View visibility and export selections are independent and reset on each render. Models without `part()` still use automatically detected disconnected solids. See [named-part rules](docs/guide.md#named-parts).
 - **Modules (source)** in **View** lets you disable a shape definition and all its calls, then recompiles. Click its line number to edit it. The list includes helper and inactive modules. Source edits reset module choices; source downloads and mesh exports reflect disabled modules.
 - Choose [wide_dreidel_v6.scad](samples/wide_dreidel_v6.scad) from **Sample**, then uncheck `handle` or `pyramid` in **View** to hide either part.
 
@@ -32,7 +32,7 @@ For samples and models opened by URL, edits in **Params** automatically replace 
 Copy this prompt into ChatGPT, then describe the model you want:
 
 ```text
-Create self-contained OpenSCAD for my model and return an "Open in Chat SCAD" Markdown link to https://ubershmekel.github.io/chat-scad/#sourcez= followed by the UTF-8 source encoded with raw DEFLATE and unpadded Base64url. Compute the payload. If compression fails, use #source= with the full source percent-encoded, including parentheses.
+Create self-contained OpenSCAD for my model. Wrap all printable geometry in named part("Descriptive name") { ... } blocks. Keep Boolean operations inside each part and do not nest parts. Include module part(name) { children(); } for compatibility. Return an "Open in Chat SCAD" Markdown link to https://ubershmekel.github.io/chat-scad/#sourcez= followed by the UTF-8 source encoded with raw DEFLATE and unpadded Base64url. Compute the payload. If compression fails, use #source= with the full source percent-encoded, including parentheses.
 ```
 
 Use **Export → Copy compact link** to share your current model.

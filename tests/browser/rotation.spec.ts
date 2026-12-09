@@ -12,9 +12,12 @@ export async function silhouette(page: Page): Promise<number[]> {
     const context = canvas.getContext('2d')!;
     context.drawImage(bitmap, 0, 0);
     const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    // Fractional canvas bounds can include a one-pixel panel border in the
+    // screenshot. Sample background inside the canvas instead of that border.
+    const background = (Math.min(10, canvas.height - 1) * canvas.width + Math.min(10, canvas.width - 1)) * 4;
     const mask = [];
     for (let i = 0; i < pixels.length; i += 4) {
-      mask.push(Math.max(Math.abs(pixels[i] - pixels[0]), Math.abs(pixels[i + 1] - pixels[1]), Math.abs(pixels[i + 2] - pixels[2])) > 8 ? 1 : 0);
+      mask.push(Math.max(Math.abs(pixels[i] - pixels[background]), Math.abs(pixels[i + 1] - pixels[background + 1]), Math.abs(pixels[i + 2] - pixels[background + 2])) > 8 ? 1 : 0);
     }
     bitmap.close();
     return mask;

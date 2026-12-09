@@ -15,6 +15,7 @@ import { findParameters, resetParameters } from './scad-params.js';
 import { applyUrlParameters, compactModelUrl, hasCompressedSourceHash, hasSourceHash, modelUrlParameters, sourceFromHash, syncModelUrl } from './model-url.js';
 import type { UrlModel } from './model-url.js';
 import { objectMeshes } from './export-parts.js';
+import { portablePartSource } from './scad-parts.js';
 import { export3mf, export3mfObjects } from './export-3mf.js';
 
 declare const BUILD_VERSION: string;
@@ -28,7 +29,7 @@ const exportButton = $<HTMLButtonElement>('#export');
 const export3mfButton = $<HTMLButtonElement>('#export-3mf');
 const parts3mfButton = $<HTMLButtonElement>('#export-parts-3mf');
 const partsStatus = $('#parts-export-status');
-let compiledMesh: { positions: Float32Array; colors: Float32Array; components: Uint32Array[] } | undefined;
+let compiledMesh: { positions: Float32Array; colors: Float32Array; components: Uint32Array[]; names: string[]; namedParts: boolean } | undefined;
 let objects: Array<{ name: string; visible: boolean; included: boolean }> = [];
 const fitButton = $<HTMLButtonElement>('#fit');
 const cancelButton = $<HTMLButtonElement>('#cancel');
@@ -551,7 +552,7 @@ $('#select-no-exports').onclick = () => {
 };
 
 function refreshObjects() {
-  objects = compiledMesh?.components.map((_, index) => ({ name: `Object ${index + 1}`, visible: true, included: true })) ?? [];
+  objects = compiledMesh?.names.map(name => ({ name, visible: true, included: true })) ?? [];
   const multipleObjects = (compiledMesh?.components.length ?? 0) > 1;
   $('#parts-export').hidden = !multipleObjects;
   $('#rendered-objects').hidden = !objects.length;
@@ -587,24 +588,11 @@ function refreshObjects() {
     included.setAttribute('aria-label', `Export ${object.name}`);
     included.onchange = () => { object.included = included.checked; updateObjectSelection(); };
     const label = document.createElement('label');
-    label.textContent = object.name;
-    const input = document.createElement('input');
-    input.id = `export-object-${index}`;
-    input.type = 'text';
-    input.value = label.textContent;
-    input.maxLength = 150;
-    input.oninput = () => {
-      object.name = input.value.trim() || `Object ${index + 1}`;
-      viewName.textContent = object.name;
-      visibility.setAttribute('aria-label', `Show ${object.name}`);
-      included.setAttribute('aria-label', `Export ${object.name}`);
-      partsStatus.textContent = '';
-    };
-    label.htmlFor = input.id;
+    label.append(included, document.createTextNode(object.name));
     const info = document.createElement('span');
     info.className = 'panel-hint';
     info.textContent = `${faces.length.toLocaleString()} triangles`;
-    row.append(included, label, input, info);
+    row.append(label, info);
     list.append(row);
   });
   $('#objects-visibility-status').textContent = `${objects.length} of ${objects.length} visible`;
@@ -613,7 +601,7 @@ function refreshObjects() {
 function refreshModules(preserveVisibility = false) {
   const hiddenIndices = new Set(modules.flatMap((module, index) => hiddenModules.has(module.id) ? [index] : []));
   outlineSource = sourceEditor.value;
-  modules = findModules(outlineSource);
+  modules = findModules(outlineSource).filter(module => module.name !== 'part');
   hiddenModules.clear();
   if (preserveVisibility) modules.forEach((module, index) => { if (hiddenIndices.has(index)) hiddenModules.add(module.id); });
   const list = $('#modules');
@@ -711,7 +699,7 @@ function compile(source: string) {
       if (data.type === 'error') { status.textContent = 'Compilation failed.'; showError(data.message); return; }
       try {
         const triangles = renderMesh(data);
-        compiledMesh = { positions: new Float32Array(data.positions), colors: new Float32Array(data.colors), components: data.components.map(buffer => new Uint32Array(buffer)) };
+        compiledMesh = { positions: new Float32Array(data.positions), colors: new Float32Array(data.colors), components: data.components.map(buffer => new Uint32Array(buffer)), names: data.names, namedParts: data.namedParts };
         refreshObjects();
         stl = data.stl;
         threeMf = data.threeMf;
@@ -767,7 +755,7 @@ function download(bytes: BlobPart, filename: string, mimeType: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 saveSourceButton.onclick = () => {
-  const source = applyModuleVisibility(sourceEditor.value, modules, hiddenModules);
+  const source = portablePartSource(applyModuleVisibility(sourceEditor.value, modules, hiddenModules));
   if (new TextEncoder().encode(source).length > MAX_SOURCE_BYTES) { showError('Source exceeds the 2 MiB limit.'); return; }
   if (embedded) {
     if (exportPending || !canExport) return;
@@ -810,7 +798,9 @@ function exportModel(format: 'stl' | '3mf') {
       let offset = 0;
       for (const component of selected) { faces.set(component, offset); offset += component.length; }
       const selectedMesh = objectMeshes(positions, colors, [faces], [name])[0];
-      if (format === '3mf') bytes = export3mf(selectedMesh.positions, selectedMesh.colors).buffer;
+      if (format === '3mf') bytes = (compiledMesh.namedParts
+        ? export3mfObjects(objectMeshes(positions, colors, selected, objects.filter(object => object.included).map(object => object.name)))
+        : export3mf(selectedMesh.positions, selectedMesh.colors)).buffer;
       else {
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.BufferAttribute(selectedMesh.positions, 3));

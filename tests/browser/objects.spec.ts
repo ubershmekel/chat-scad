@@ -10,7 +10,7 @@ async function downloadBytes(download: Download) {
   return Buffer.concat(chunks);
 }
 
-test('View toggles actual solids in every render mode without recompiling, and shares export names', async ({ page }) => {
+test('View toggles actual solids in every render mode without recompiling or naming fields', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await openViewer(page);
@@ -39,13 +39,13 @@ test('View toggles actual solids in every render mode without recompiling, and s
     await expect(page.getByRole('checkbox', { name: 'Show Object 2', exact: true })).toBeChecked();
   }
   await page.getByRole('tab', { name: 'Export', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Object 2', exact: true }).fill('Handle & cap');
-  await expect(page.getByRole('checkbox', { name: 'Export Handle & cap', exact: true })).toBeChecked();
+  await expect(page.locator('#export-parts-list input[type="text"]')).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: 'Export Object 2', exact: true })).toBeChecked();
   await page.getByRole('tab', { name: 'View', exact: true }).click();
-  await expect(page.getByRole('checkbox', { name: 'Show Handle & cap', exact: true })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Show Object 2', exact: true })).toBeChecked();
   await page.setViewportSize({ width: 320, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.getByRole('checkbox', { name: 'Show Handle & cap', exact: true }).scrollIntoViewIfNeeded();
+  await page.getByRole('checkbox', { name: 'Show Object 2', exact: true }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: 'test-results/view-objects-mobile.png' });
   await expect(page.getByRole('status')).toHaveText(status);
   await expect(page.locator('#source')).toHaveValue(source);
@@ -66,7 +66,6 @@ test('export checkboxes select original geometry for every mesh format independe
   await page.getByRole('tab', { name: 'Export', exact: true }).click();
   await page.getByRole('checkbox', { name: 'Export Object 1', exact: true }).uncheck();
   await expect(page.locator('#export-selection-status')).toHaveText('1 of 2 selected for export');
-  await page.getByRole('textbox', { name: 'Object 2', exact: true }).fill('');
   for (const label of ['Export STL', 'Export 3MF', 'Export 3MF multi-object']) {
     const pending = page.waitForEvent('download');
     await page.getByRole('button', { name: label, exact: true }).click();
@@ -120,11 +119,10 @@ test('object controls reset after rerender and clear when source changes or comp
   await page.getByRole('checkbox', { name: 'Show Object 1', exact: true }).uncheck();
   await page.getByRole('tab', { name: 'Export', exact: true }).click();
   await page.getByRole('checkbox', { name: 'Export Object 2', exact: true }).uncheck();
-  await page.getByRole('textbox', { name: 'Object 1', exact: true }).fill('Custom');
   await load(source);
   await expect(page.locator('#view-objects-list input:checked')).toHaveCount(2);
   await expect(page.locator('#export-parts-list input[type="checkbox"]:checked')).toHaveCount(2);
-  await expect(page.getByRole('textbox', { name: 'Object 1', exact: true })).toHaveValue('Object 1');
+  await expect(page.locator('#export-parts-list input[type="text"]')).toHaveCount(0);
   await load('cube(5); translate([3,0,0]) cube(5);');
   await expect(page.locator('#view-objects-list input')).toHaveCount(1);
   await expect(page.locator('#parts-export')).toBeHidden();

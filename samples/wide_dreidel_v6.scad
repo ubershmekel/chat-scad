@@ -113,7 +113,11 @@ module engravings() {
 }
 
 
+// Portable fallback: Chat SCAD preserves these names as separate objects.
+module part(name) { children(); }
+
 module pyramid() {
+  part("Pyramid")
     difference() {
         rounded_pyramid();
         translate([0,0,pyramid_height]) socket();
@@ -123,6 +127,7 @@ module pyramid() {
 // The core continues all the way through the socket. Each tooth blends
 // gradually into the shaft above the top face, without a square shoulder.
 module handle() {
+  part("Handle")
     union() {
         translate([0,0,-insert_depth+lead_in])
             cylinder(h=stem_height+insert_depth-lead_in,d=stem_diameter);

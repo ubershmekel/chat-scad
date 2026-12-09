@@ -494,7 +494,7 @@ for (const sourceMode of [false, true]) test(`sandboxed host ${sourceMode ? 'por
         hostCapabilities: { experimental: sourceMode ? {} : { 'openai/resource': {} }, serverResources: {}, downloadFile: {} }, hostContext: {},
       });
       else if (message.method === 'ui/notifications/initialized') frame.contentWindow!.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/tool-input', params: { arguments: sourceMode
-        ? { source: 'cube([20, 15, 10]); translate([30,0,0]) cube(3);', name: 'host-cube.scad' }
+        ? { source: 'part("Body") cube([20, 15, 10]); part("Handle") translate([30,0,0]) cube(3);', name: 'host-cube.scad' }
         : { file: { name: 'host-cube.scad', resourceUri: 'opaque://selected-file' } } } }, '*');
       else if (message.method === 'resources/read') {
         state.reads.push(message.params);
@@ -520,8 +520,7 @@ for (const sourceMode of [false, true]) test(`sandboxed host ${sourceMode ? 'por
   const reads = await page.evaluate(() => (window as unknown as { reads: unknown[] }).reads);
   expect(reads).toEqual(sourceMode ? [] : [{ uri: 'opaque://selected-file', _meta: { 'openai/resource': { representation: 'text' } } }]);
   if (sourceMode) {
-    await viewer.getByRole('textbox', { name: 'Object 1', exact: true }).fill('Body');
-    await viewer.getByRole('textbox', { name: 'Object 2', exact: true }).fill('Handle');
+    await expect(viewer.locator('#export-parts-list input[type="text"]')).toHaveCount(0);
     await viewer.getByRole('button', { name: 'Export 3MF multi-object', exact: true }).click();
     await expect.poll(() => page.evaluate(() => (window as unknown as { exports: unknown[] }).exports.length), { timeout: 60_000 }).toBe(4);
     const resources = await page.evaluate(() => (window as unknown as { exports: Array<{ contents: Array<{ resource: { mimeType: string; blob: string } }> }> }).exports.slice(3).map(item => item.contents[0].resource));

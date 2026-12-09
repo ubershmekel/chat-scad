@@ -82,7 +82,7 @@
           <p class="panel-hint">Preview colors replace the default yellow body and green cut-face colors. Other source colors and exported files keep their original colors.</p>
           <section id="rendered-objects" aria-labelledby="rendered-objects-title" hidden>
             <h3 id="rendered-objects-title">Objects</h3>
-            <p class="panel-hint">Each disconnected solid is an object. Show or hide objects instantly without recompiling. Touching or fused geometry stays together. Choose what to export separately in Export.</p>
+            <p class="panel-hint">Use part("name") in Source to name objects, even when they touch or overlap. Models without parts use disconnected solids. Show or hide objects instantly; choose what to export separately in Export.</p>
             <button id="show-all-objects" type="button">Show all objects</button>
             <span id="objects-visibility-status" class="panel-hint" aria-live="polite"></span>
             <div id="view-objects-list"></div>
@@ -126,7 +126,7 @@
           <textarea id="compact-link" aria-label="Compact model link" readonly rows="3" hidden></textarea>
           <section id="parts-export" aria-labelledby="parts-export-title" hidden>
             <h3 id="parts-export-title">Objects to export</h3>
-            <p class="panel-hint">Check the objects to include in STL and 3MF downloads, independently of visibility in View. Multi-object 3MF keeps each selected solid separate, with its position, name, and colors preserved. For a print layout, select a mode such as plate in Params. Touching or fused geometry stays together.</p>
+            <p class="panel-hint">Check the objects to include in STL and 3MF downloads, independently of visibility in View. Names come from part("name") in Source. Named parts stay separate in 3MF, with their positions and colors preserved. Models without parts use disconnected solids.</p>
             <div class="editor-actions"><button id="select-all-exports" type="button">Select all objects</button><button id="select-no-exports" type="button">Select no objects</button></div>
             <p id="export-selection-status" class="panel-hint" aria-live="polite"></p>
             <div id="export-parts-list"></div>

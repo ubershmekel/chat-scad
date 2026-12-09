@@ -14,6 +14,9 @@ body(); handle();`;
 
 test('Open .scad opens the native file picker using the keyboard', async ({ page }) => {
   await page.goto('/');
+  // Home and Source precede Open in the header's keyboard order.
+  await page.getByRole('link', { name: 'Home', exact: true }).focus();
+  await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Open .scad', exact: true })).toBeFocused();
   const pending = page.waitForEvent('filechooser', { timeout: 10_000 });

@@ -36,11 +36,35 @@ npm.cmd run dev
 
 Open [http://localhost:3000](http://localhost:3000). Drag a `.scad` file onto the page, open **Sample** to choose an example, or use **Open .scad**. The build generates sample links and copies every `.scad` file in `samples/` for both the Node server and Pages; adding an example requires no UI or route edits. Sample links use `?open=./filename.scad`. Drop one file at a time; the same 2 MiB source limit applies. The model compiles entirely in a browser worker. Open the **Source** tab to edit the source and inspect compiler output, then click **Render changes** or press Ctrl/⌘ + Enter. Open **Export** to choose **Download .scad** (edited source with visibility choices), **Export STL** (compiled geometry), or **Export 3MF** (millimeter units and face colors). Both mesh formats keep the original coordinates, and omit preview grain, shading, and light animation. Slicer support for per-face 3MF colors varies; printer/extruder configuration is not included.
 
-**3MF multi-object** appears only when the current render contains more than one solid. Each selected disconnected solid becomes a separate object, preserving its original position, dimensions, and colors. Touching or fused geometry remains one object; enclosed cavity walls stay with their enclosing solid. **Objects to export** lists the solids as `Object 1`, `Object 2`, etc., with checkboxes and optional name fields. These checkboxes apply to STL and both 3MF formats, independently of visibility in View. Blank names use the defaults. Select at least one object to enable mesh downloads. **Select all objects** and **Select no objects** change the whole selection. To print the dreidel pieces apart, choose `part = "plate"` in Params before exporting. No special variable, module name, or custom annotation is required; other files work the same way. Parameter and module visibility edits must finish rendering before export. The export uses the existing compiled mesh without rerendering or changing source. Names and selections reset when the model is rendered again. Downloading `.scad` saves source with module choices, rather than filtering by these object checkboxes.
+**3MF multi-object** appears when the current render contains more than one object. Each selected object keeps its original position, dimensions, colors, and source name. **Objects to export** has checkboxes, without name fields. These apply to STL and both 3MF formats, independently of visibility in View. Select at least one object to enable mesh downloads. **Select all objects** and **Select no objects** change the whole selection. Export uses the compiled meshes without recompiling. Visibility and selections reset after rendering; source-defined names remain. Downloading `.scad` saves source with module choices and a portable `part()` fallback, rather than filtering by the object checkboxes.
 
-Inside **View**, **Objects** lists the same detected solids, including primitives outside modules. Uncheck an object to hide it immediately in any render mode, or use **Show all objects** to restore the layout. Hiding an object leaves its export checkbox unchanged. Names edited in Export also appear in View. Visibility resets when the model is rendered again.
+Inside **View**, **Objects** lists the same objects. Uncheck one to hide it immediately in any render mode, or use **Show all objects** to restore the layout. Hiding an object leaves its export checkbox unchanged.
 
 Inside **View**, **Modules (source)** lists module definitions from the source, including helpers and modules in inactive branches. It is not an evaluated instance tree; functions compute values and are not listed as objects. Uncheck a module to empty its definition and recompile every call to it. For [the dreidel](../samples/wide_dreidel_v6.scad), uncheck `handle` or `pyramid` to omit that part, including calls through its print wrapper. Its original `part = "plate"` setting is preserved; edit it to `"assembled"` or another supported value in the editor. Click a line number to switch to **Source** and jump to the definition. Editing the source resets module visibility choices. Primitives outside modules can be changed directly in the editor. Emptying a module used in a Boolean operation can also change the resulting shape.
+
+## Named parts
+
+Chat SCAD supports an experimental source convention inspired by [OpenSCAD #1608](https://github.com/openscad/openscad/issues/1608):
+
+```scad
+// Keeps the file viewable in ordinary OpenSCAD too.
+module part(name) { children(); }
+
+part("Body") {
+    difference() { cube(20); cylinder(h=30, r=5); }
+}
+part("Handle") translate([15, 0, 0]) sphere(8);
+```
+
+- Names come from evaluated `part(name)` calls. Variables, expressions, loops, module calls, and conditionals work; inactive branches contribute no parts. Names must be nonblank strings of at most 150 characters. Up to 128 distinct parts are supported.
+- Different names remain separate even when their geometry touches or overlaps. Repeated names combine into one object, including disconnected pieces. Empty parts are omitted.
+- Put Boolean operations, hulls, extrusions, and other geometry operations **inside** a part. Outside a part boundary, grouping, transforms, and colors are supported. A part inside `difference()`, `union()`, `intersection()`, or another geometry operation produces an error. Nested parts also produce an error.
+- Both 3MF buttons preserve named objects and face colors. STL carries geometry without names or colors. This convention does not implement the issue's proposed volumetric materials or its full Boolean semantics.
+- When using named parts, wrap all printable geometry in `part()`; mixing tagged and untagged geometry produces an error. If no part calls are active, the original disconnected-solid detection applies, including cavity grouping; touching or fused geometry stays together.
+- Chat SCAD discovers and validates boundaries in the evaluated geometry tree, then compiles each part separately from the original source to preserve numeric precision. Discovery uses render semantics (`$preview=false`) unless the source overrides it. Models with many parts take longer; the normal cancellation and compilation timeout still apply.
+- The fallback module is optional in Chat SCAD and added automatically to source downloads when missing. In ordinary OpenSCAD it displays the children with normal union behavior. Chat SCAD reserves `part()`; a user-defined implementation must only call `children()`.
+
+The dreidel sample names its `Pyramid` and `Handle` in source. Its separate `part = "plate"` variable still selects the print layout; use `"assembled"` to inspect the parts together.
 
 Standalone URLs accept `?open=./wide_dreidel_v6.scad` or a URL-encoded absolute HTTP(S) URL. Relative paths resolve against the viewer page, including a GitHub Pages repository subpath. The remote server must serve raw SCAD and allow CORS. Requests omit credentials and referrers, time out after 30 seconds, and enforce the 2 MiB limit while streaming. Includes/imports are not fetched automatically. Embedded viewers continue to receive source from their host and ignore `?open=`.
 
