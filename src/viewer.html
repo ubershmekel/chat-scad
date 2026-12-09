@@ -79,8 +79,15 @@
           </div>
           <p class="panel-hint">Drag to rotate freely · Right-drag to pan · Scroll to zoom. Auto rotation turns the model opposite the lights.</p>
           <p class="panel-hint">Preview colors replace the default yellow body and green cut-face colors. Other source colors and exported files keep their original colors.</p>
+          <section id="rendered-objects" aria-labelledby="rendered-objects-title" hidden>
+            <h3 id="rendered-objects-title">Objects</h3>
+            <p class="panel-hint">Each disconnected solid is an object. Show or hide objects instantly without recompiling. Touching or fused geometry stays together. Choose what to export separately in Export.</p>
+            <button id="show-all-objects" type="button">Show all objects</button>
+            <span id="objects-visibility-status" class="panel-hint" aria-live="polite"></span>
+            <div id="view-objects-list"></div>
+          </section>
           <section id="objects-panel" aria-labelledby="objects-title">
-            <h3 id="objects-title">Objects (modules)</h3>
+            <h3 id="objects-title">Modules (source)</h3>
             <p class="panel-hint">Modules define reusable shapes. Uncheck one to disable all its calls and recompile. This list includes helpers and inactive modules, not individual rendered objects.</p>
             <div id="modules">Open a model to see its modules.</div>
           </section>
@@ -110,15 +117,17 @@
           <div class="export-options">
             <button id="export" type="button" aria-label="Export STL" disabled>Export STL<span>Geometry for 3D printing</span></button>
             <button id="export-3mf" type="button" aria-label="Export 3MF" disabled>Export 3MF<span>Geometry with face colors</span></button>
-            <button id="export-parts-3mf" type="button" aria-label="Export 3MF multi-object" disabled hidden>Export 3MF multi-object<span>Visible layout as separate objects</span></button>
-            <button id="save-source" type="button" aria-label="Download .scad" disabled>Download .scad<span>Editable source with visibility choices</span></button>
+            <button id="export-parts-3mf" type="button" aria-label="Export 3MF multi-object" disabled hidden>Export 3MF multi-object<span>Selected solids as separate objects</span></button>
+            <button id="save-source" type="button" aria-label="Download .scad" disabled>Download .scad<span>Editable source with module choices</span></button>
             <button id="copy-compact-link" type="button" aria-label="Copy compact link" disabled>Copy compact link<span>Share source without uploading a file</span></button>
           </div>
           <p id="compact-link-status" class="panel-hint" aria-live="polite"></p>
           <textarea id="compact-link" aria-label="Compact model link" readonly rows="3" hidden></textarea>
           <section id="parts-export" aria-labelledby="parts-export-title" hidden>
-            <h3 id="parts-export-title">3MF object names</h3>
-            <p class="panel-hint">Export what you see: each disconnected solid becomes an object, with its position and colors preserved. Rename objects below if needed. For a print layout, select a mode such as plate in Params. Touching or fused geometry stays together.</p>
+            <h3 id="parts-export-title">Objects to export</h3>
+            <p class="panel-hint">Check the objects to include in STL and 3MF downloads, independently of visibility in View. Multi-object 3MF keeps each selected solid separate, with its position, name, and colors preserved. For a print layout, select a mode such as plate in Params. Touching or fused geometry stays together.</p>
+            <div class="editor-actions"><button id="select-all-exports" type="button">Select all objects</button><button id="select-no-exports" type="button">Select no objects</button></div>
+            <p id="export-selection-status" class="panel-hint" aria-live="polite"></p>
             <div id="export-parts-list"></div>
             <p id="parts-export-status" aria-live="polite"></p>
           </section>

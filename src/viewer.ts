@@ -5,6 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { STLExporter } from 'three/addons/exporters/STLExporter.js';
 import { COMPILE_TIMEOUT_MS, MAX_SOURCE_BYTES, MAX_STL_BYTES, safeName } from './shared.js';
 import type { CompileResult } from './shared.js';
 import { applyModuleVisibility, findModules } from './scad-modules.js';
@@ -14,7 +15,7 @@ import { findParameters, resetParameters } from './scad-params.js';
 import { applyUrlParameters, compactModelUrl, hasCompressedSourceHash, hasSourceHash, modelUrlParameters, sourceFromHash, syncModelUrl } from './model-url.js';
 import type { UrlModel } from './model-url.js';
 import { objectMeshes } from './export-parts.js';
-import { export3mfObjects } from './export-3mf.js';
+import { export3mf, export3mfObjects } from './export-3mf.js';
 
 declare const BUILD_VERSION: string;
 
@@ -28,6 +29,7 @@ const export3mfButton = $<HTMLButtonElement>('#export-3mf');
 const parts3mfButton = $<HTMLButtonElement>('#export-parts-3mf');
 const partsStatus = $('#parts-export-status');
 let compiledMesh: { positions: Float32Array; colors: Float32Array; components: Uint32Array[] } | undefined;
+let objects: Array<{ name: string; visible: boolean; included: boolean }> = [];
 const fitButton = $<HTMLButtonElement>('#fit');
 const cancelButton = $<HTMLButtonElement>('#cancel');
 const sourceEditor = $<HTMLTextAreaElement>('#source');
@@ -384,7 +386,7 @@ function initializeScene() {
     event.preventDefault();
     stopWorker();
     compiledMesh = undefined;
-    refreshExportObjects();
+    refreshObjects();
     stl = undefined;
     threeMf = undefined;
     updateExport();
@@ -405,7 +407,7 @@ function clearModel() {
   }
   originalColors = undefined;
   compiledMesh = undefined;
-  refreshExportObjects();
+  refreshObjects();
   stl = undefined;
   threeMf = undefined;
   if (renderer) renderer.shadowMap.needsUpdate = true;
@@ -482,8 +484,9 @@ function stopWorker() {
 }
 function updateExport() {
   const busy = exportPending;
-  exportButton.disabled = !stl || !canExport || busy;
-  export3mfButton.disabled = !threeMf || !canExport || busy;
+  const selected = objects.some(object => object.included);
+  exportButton.disabled = !stl || !selected || !canExport || busy;
+  export3mfButton.disabled = !threeMf || !selected || !canExport || busy;
   exportButton.title = canExport ? '' : 'This host does not support file downloads. Use the standalone viewer to export.';
   export3mfButton.title = exportButton.title;
   saveSourceButton.disabled = !sourceEditor.value || !canExport || busy;
@@ -491,34 +494,122 @@ function updateExport() {
   copyLinkButton.disabled = !sourceEditor.value.trim();
   const multipleObjects = (compiledMesh?.components.length ?? 0) > 1;
   parts3mfButton.hidden = !multipleObjects;
-  parts3mfButton.disabled = !multipleObjects || !canExport || busy;
+  parts3mfButton.disabled = !multipleObjects || !selected || !canExport || busy;
   parts3mfButton.title = exportButton.title;
 }
 
-function refreshExportObjects() {
+function applyObjectVisibility() {
+  if (!mesh || !compiledMesh) return;
+  const visible = objects.filter(object => object.visible).length;
+  // Release the previous GPU index buffer before replacing it. Attributes stay
+  // available on the CPU and Three.js uploads them again on the next frame.
+  mesh.geometry.dispose();
+  if (visible === objects.length) mesh.geometry.setIndex(null);
+  else {
+    const count = compiledMesh.components.reduce((sum, faces, index) => sum + (objects[index].visible ? faces.length * 3 : 0), 0);
+    const indices = new Uint32Array(count);
+    let offset = 0;
+    compiledMesh.components.forEach((faces, index) => {
+      if (!objects[index].visible) return;
+      for (const face of faces) {
+        indices[offset++] = face * 3;
+        indices[offset++] = face * 3 + 1;
+        indices[offset++] = face * 3 + 2;
+      }
+    });
+    mesh.geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+  }
+  mesh.visible = visible > 0;
+  if (triangleLines) {
+    mesh.remove(triangleLines);
+    triangleLines.geometry.dispose();
+    triangleLines.material.dispose();
+    triangleLines = undefined;
+  }
+  applyAppearance();
+  $('#objects-visibility-status').textContent = `${visible} of ${objects.length} visible`;
+  document.querySelectorAll<HTMLInputElement>('#view-objects-list input').forEach((input, index) => { input.checked = objects[index].visible; });
+}
+
+function updateObjectSelection() {
+  const selected = objects.filter(object => object.included).length;
+  $('#export-selection-status').textContent = selected ? `${selected} of ${objects.length} selected for export` : 'Select at least one object to export.';
+  document.querySelectorAll<HTMLInputElement>('#export-parts-list input[type="checkbox"]').forEach((input, index) => { input.checked = objects[index].included; });
+  partsStatus.textContent = '';
+  updateExport();
+}
+$('#show-all-objects').onclick = () => {
+  for (const object of objects) object.visible = true;
+  applyObjectVisibility();
+};
+$('#select-all-exports').onclick = () => {
+  for (const object of objects) object.included = true;
+  updateObjectSelection();
+};
+$('#select-no-exports').onclick = () => {
+  for (const object of objects) object.included = false;
+  updateObjectSelection();
+};
+
+function refreshObjects() {
+  objects = compiledMesh?.components.map((_, index) => ({ name: `Object ${index + 1}`, visible: true, included: true })) ?? [];
   const multipleObjects = (compiledMesh?.components.length ?? 0) > 1;
   $('#parts-export').hidden = !multipleObjects;
+  $('#rendered-objects').hidden = !objects.length;
+  const viewList = $('#view-objects-list');
+  viewList.replaceChildren();
   const list = $('#export-parts-list');
   list.replaceChildren();
   partsStatus.textContent = '';
-  if (!multipleObjects) return;
   compiledMesh?.components.forEach((faces, index) => {
+    const object = objects[index];
+    const viewRow = document.createElement('div');
+    viewRow.className = 'export-object';
+    const viewLabel = document.createElement('label');
+    const visibility = document.createElement('input');
+    visibility.type = 'checkbox';
+    visibility.checked = true;
+    const viewName = document.createElement('span');
+    viewName.textContent = object.name;
+    visibility.setAttribute('aria-label', `Show ${object.name}`);
+    viewLabel.append(visibility, viewName);
+    visibility.onchange = () => { object.visible = visibility.checked; applyObjectVisibility(); };
+    const viewInfo = document.createElement('span');
+    viewInfo.className = 'panel-hint';
+    viewInfo.textContent = `${faces.length.toLocaleString()} triangles`;
+    viewRow.append(viewLabel, viewInfo);
+    viewList.append(viewRow);
+    if (!multipleObjects) return;
     const row = document.createElement('div');
     row.className = 'export-object';
+    const included = document.createElement('input');
+    included.type = 'checkbox';
+    included.checked = true;
+    included.setAttribute('aria-label', `Export ${object.name}`);
+    included.onchange = () => { object.included = included.checked; updateObjectSelection(); };
     const label = document.createElement('label');
-    label.textContent = `Object ${index + 1}`;
+    label.textContent = object.name;
     const input = document.createElement('input');
     input.id = `export-object-${index}`;
     input.type = 'text';
     input.value = label.textContent;
     input.maxLength = 150;
+    input.oninput = () => {
+      object.name = input.value.trim() || `Object ${index + 1}`;
+      viewName.textContent = object.name;
+      visibility.setAttribute('aria-label', `Show ${object.name}`);
+      included.setAttribute('aria-label', `Export ${object.name}`);
+      partsStatus.textContent = '';
+    };
     label.htmlFor = input.id;
     const info = document.createElement('span');
     info.className = 'panel-hint';
     info.textContent = `${faces.length.toLocaleString()} triangles`;
-    row.append(label, input, info);
+    row.append(included, label, input, info);
     list.append(row);
   });
+  $('#objects-visibility-status').textContent = `${objects.length} of ${objects.length} visible`;
+  updateObjectSelection();
 }
 function refreshModules(preserveVisibility = false) {
   const hiddenIndices = new Set(modules.flatMap((module, index) => hiddenModules.has(module.id) ? [index] : []));
@@ -622,7 +713,7 @@ function compile(source: string) {
       try {
         const triangles = renderMesh(data);
         compiledMesh = { positions: new Float32Array(data.positions), colors: new Float32Array(data.colors), components: data.components.map(buffer => new Uint32Array(buffer)) };
-        refreshExportObjects();
+        refreshObjects();
         stl = data.stl;
         threeMf = data.threeMf;
         updateExport();
@@ -710,29 +801,49 @@ copyLinkButton.onclick = async () => {
   }
 };
 function exportModel(format: 'stl' | '3mf') {
-  const bytes = format === 'stl' ? stl : threeMf;
-  if (!bytes || exportPending || !canExport) return;
-  const filename = name.replace(/\.scad$/i, '') + `.${format}`;
-  const mimeType = format === 'stl' ? 'model/stl' : 'model/3mf';
-  if (embedded) {
-    exportPending = true;
-    updateExport();
-    // Transfer a copy; keep the original bytes for subsequent exports.
-    const copy = bytes.slice(0);
-    send({ type: 'export', bytes: copy, mimeType, name: filename }, [copy]);
-  } else {
-    download(bytes, filename, mimeType);
+  let bytes = format === 'stl' ? stl : threeMf;
+  if (!bytes || exportPending || !canExport || !compiledMesh || !objects.some(object => object.included)) return;
+  try {
+    if (objects.some(object => !object.included)) {
+      const { positions, colors, components } = compiledMesh;
+      const selected = components.filter((_, index) => objects[index].included);
+      const faces = new Uint32Array(selected.reduce((sum, component) => sum + component.length, 0));
+      let offset = 0;
+      for (const component of selected) { faces.set(component, offset); offset += component.length; }
+      const selectedMesh = objectMeshes(positions, colors, [faces], [name])[0];
+      if (format === '3mf') bytes = export3mf(selectedMesh.positions, selectedMesh.colors).buffer;
+      else {
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(selectedMesh.positions, 3));
+        const model = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial());
+        try { bytes = new STLExporter().parse(model, { binary: true }).buffer as ArrayBuffer; }
+        finally { geometry.dispose(); model.material.dispose(); }
+      }
+    }
+    if (bytes.byteLength > MAX_STL_BYTES) throw new Error('Export exceeds the 64 MiB limit.');
+    const filename = name.replace(/\.scad$/i, '') + `.${format}`;
+    const mimeType = format === 'stl' ? 'model/stl' : 'model/3mf';
+    if (embedded) {
+      exportPending = true;
+      updateExport();
+      // Transfer a copy; keep the original bytes for subsequent exports.
+      const copy = bytes.slice(0);
+      send({ type: 'export', bytes: copy, mimeType, name: filename }, [copy]);
+    } else download(bytes, filename, mimeType);
+  } catch (error) {
+    showError(error);
   }
 }
 exportButton.onclick = () => exportModel('stl');
 export3mfButton.onclick = () => exportModel('3mf');
 
 function exportObjects() {
-  if (!canExport || exportPending || !compiledMesh || compiledMesh.components.length < 2) return;
+  if (!canExport || exportPending || !compiledMesh || compiledMesh.components.length < 2 || !objects.some(object => object.included)) return;
   try {
-    const names = Array.from(document.querySelectorAll<HTMLInputElement>('#export-parts-list input'), input => input.value);
     const { positions, colors, components } = compiledMesh;
-    const bytes = export3mfObjects(objectMeshes(positions, colors, components, names)).buffer;
+    const selected = components.filter((_, index) => objects[index].included);
+    const names = objects.filter(object => object.included).map(object => object.name);
+    const bytes = export3mfObjects(objectMeshes(positions, colors, selected, names)).buffer;
     if (bytes.byteLength > MAX_STL_BYTES) throw new Error('Object export exceeds the 64 MiB limit.');
     const filename = name.replace(/\.scad$/i, '') + '-multi-object.3mf';
     const mimeType = 'model/3mf';
@@ -741,7 +852,7 @@ function exportObjects() {
       updateExport();
       send({ type: 'export', bytes, mimeType, name: filename }, [bytes]);
     } else download(bytes, filename, mimeType);
-    partsStatus.textContent = `Exported ${components.length} object${components.length === 1 ? '' : 's'} from the visible layout.`;
+    partsStatus.textContent = `Exported ${selected.length} object${selected.length === 1 ? '' : 's'} from the compiled layout.`;
   } catch (error) {
     partsStatus.textContent = `Object export failed: ${error instanceof Error ? error.message : error}`;
   }

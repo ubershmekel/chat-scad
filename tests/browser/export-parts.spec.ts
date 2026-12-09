@@ -25,7 +25,7 @@ test('multi-object 3MF exports the visible layout with optional names, without c
   await page.getByRole('tab', { name: 'Export', exact: true }).click();
   const button = page.getByRole('button', { name: 'Export 3MF multi-object', exact: true });
   await expect(button).toBeEnabled();
-  await expect(page.locator('#export-parts-list input')).toHaveCount(2);
+  await expect(page.locator('#export-parts-list input[type="text"]')).toHaveCount(2);
   await expect(page.getByRole('textbox', { name: 'Object 1', exact: true })).toHaveValue('Object 1');
   await page.getByRole('textbox', { name: 'Object 1', exact: true }).fill('Body & <base>');
   await page.getByRole('textbox', { name: 'Object 2', exact: true }).fill('');
@@ -69,7 +69,7 @@ body(); handle();`;
   await page.getByRole('tab', { name: 'Export', exact: true }).click();
   await expect(page.locator('#export-parts-3mf')).toBeHidden();
   await expect(page.locator('#parts-export')).toBeHidden();
-  await expect(page.locator('#export-parts-list input')).toHaveCount(0);
+  await expect(page.locator('#export-parts-list input[type="text"]')).toHaveCount(0);
   // Restoring a second solid brings back fresh default names.
   await page.getByRole('tab', { name: 'View', exact: true }).click();
   await page.getByRole('checkbox', { name: /^Show handle/ }).check();
@@ -82,7 +82,7 @@ body(); handle();`;
   await page.getByRole('tab', { name: 'Source', exact: true }).click();
   await page.locator('#source').fill('cube(');
   await expect(page.locator('#export-parts-3mf')).toBeDisabled();
-  await expect(page.locator('#export-parts-list input')).toHaveCount(0);
+  await expect(page.locator('#export-parts-list input[type="text"]')).toHaveCount(0);
 });
 
 test('plate mode keeps the dreidel parts apart and fused geometry remains one object', async ({ page }) => {
@@ -91,7 +91,7 @@ test('plate mode keeps the dreidel parts apart and fused geometry remains one ob
   await page.getByRole('tab', { name: 'Params', exact: true }).click();
   await expect(page.getByRole('combobox', { name: 'part', exact: true })).toHaveValue('plate');
   await page.getByRole('tab', { name: 'Export', exact: true }).click();
-  await expect(page.locator('#export-parts-list input')).toHaveCount(2);
+  await expect(page.locator('#export-parts-list input[type="text"]')).toHaveCount(2);
   await page.getByRole('textbox', { name: 'Object 1', exact: true }).fill('Pyramid');
   await page.getByRole('textbox', { name: 'Object 2', exact: true }).fill('Handle');
   const pending = page.waitForEvent('download');
@@ -108,7 +108,7 @@ test('plate mode keeps the dreidel parts apart and fused geometry remains one ob
   await expect(page.getByRole('status')).toContainText('triangles', { timeout: 60_000 });
   await expect(page.locator('#export-parts-3mf')).toBeHidden();
   await expect(page.locator('#parts-export')).toBeHidden();
-  await expect(page.locator('#export-parts-list input')).toHaveCount(0);
+  await expect(page.locator('#export-parts-list input[type="text"]')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Export 3MF', exact: true })).toBeEnabled();
 });
 
@@ -119,7 +119,7 @@ test('sealed cavities stay with their solids through the actual compiler', async
   ) });
   await expect(page.getByRole('status')).toContainText('triangles', { timeout: 60_000 });
   await page.getByRole('tab', { name: 'Export', exact: true }).click();
-  await expect(page.locator('#export-parts-list input')).toHaveCount(2);
+  await expect(page.locator('#export-parts-list input[type="text"]')).toHaveCount(2);
   const pending = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export 3MF multi-object', exact: true }).click();
   const model = await modelXml(await pending);
