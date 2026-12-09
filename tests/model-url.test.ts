@@ -1,13 +1,70 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { applyUrlParameters, sourceFromHash, syncModelUrl } from '../src/model-url.js';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
+import { applyUrlParameters, compactModelUrl, compressedSourceHash, sourceFromHash, syncModelUrl } from '../src/model-url.js';
 import { MAX_SOURCE_BYTES } from '../src/shared.js';
 import { findParameters } from '../src/scad-params.js';
 
 const source = 'width = 10; // keep\nlabel = "old"; enabled = true; coords = [0,0,0];\ncube(width);';
 const model = { open: './test.scad', source };
 const url = new URL('https://example.com/chat-scad/?open=./test.scad&theme=dark#view');
+
+test('compressed links interoperate with raw DEFLATE and unpadded Base64url from Node', async () => {
+  const source = 'label = "☺ + & # = %20";\n// comment\ncube(1+2);';
+  const hash = compressedSourceHash(source);
+  assert.match(hash, /^#sourcez=[A-Za-z0-9_-]+$/);
+  assert.equal(inflateRawSync(Buffer.from(hash.slice('#sourcez='.length), 'base64url')).toString('utf8'), source);
+  const independent = deflateRawSync(Buffer.from(source)).toString('base64url');
+  assert.equal(sourceFromHash('#sourcez=' + independent), source);
+  const sample = await readFile(new URL('../samples/wide_dreidel_v6.scad', import.meta.url), 'utf8');
+  assert.ok(compressedSourceHash(sample).length < encodeURIComponent(sample).length / 2);
+  assert.equal(sourceFromHash(compressedSourceHash(sample)), sample);
+});
+
+test('compressed links reject malformed data, invalid UTF-8 and excessive decoded size', () => {
+  for (const payload of ['', 'A', '_w', '%21', 'abc=', 'abcd+/', deflateRawSync(Buffer.from(source)).subarray(0, 3).toString('base64url'),
+    deflateRawSync(new Uint8Array([0xff])).toString('base64url')]) {
+    assert.throws(() => sourceFromHash('#sourcez=' + payload), /Invalid compressed source link/);
+  }
+  const empty = deflateRawSync(Buffer.from(' \n')).toString('base64url');
+  assert.throws(() => sourceFromHash('#sourcez=' + empty), /no OpenSCAD source/);
+  const atLimit = 'é'.repeat(MAX_SOURCE_BYTES / 2);
+  assert.equal(sourceFromHash(compressedSourceHash(atLimit)), atLimit);
+  const oversized = deflateRawSync(Buffer.from(atLimit + 'é')).toString('base64url');
+  assert.throws(() => sourceFromHash('#sourcez=' + oversized), /2 MiB/);
+  assert.throws(() => compressedSourceHash(atLimit + 'é'), /2 MiB/);
+  assert.throws(() => sourceFromHash('#sourcez=' + 'a'.repeat(3 * MAX_SOURCE_BYTES)), /2 MiB/);
+});
+
+test('compact URLs embed edited source and discard only original model inputs', () => {
+  const initial = new URL('https://example.com/chat-scad/?open=./test.scad&param.width=12&theme=dark#source=old');
+  const edited = source.replace('width = 10', 'width = 20');
+  const compact = compactModelUrl(initial, edited);
+  assert.deepEqual([...compact.searchParams], [['theme', 'dark']]);
+  assert.equal(sourceFromHash(compact.hash), edited);
+  assert.equal(initial.searchParams.get('open'), './test.scad');
+  assert.throws(() => compactModelUrl(initial, ' \n'), /no OpenSCAD source/);
+});
+
+test('compressed model edits preserve their format, parameter defaults and clearing behavior', () => {
+  const model = { fragment: true as const, compressed: true, source };
+  const initial = compactModelUrl(url, source);
+  const edited = source.replace('width = 10', 'width = 20');
+  const shared = syncModelUrl(initial, model, edited);
+  assert.ok(shared.hash.startsWith('#sourcez='));
+  assert.equal(sourceFromHash(shared.hash), source);
+  assert.equal(applyUrlParameters(sourceFromHash(shared.hash)!, shared.searchParams), edited);
+  const reset = syncModelUrl(shared, model, source);
+  assert.equal(reset.searchParams.has('param.width'), false);
+  assert.equal(sourceFromHash(reset.hash), source);
+  const rewritten = syncModelUrl(shared, model, source + '\nsphere(5);');
+  assert.equal(sourceFromHash(rewritten.hash), source + '\nsphere(5);');
+  assert.equal(rewritten.searchParams.has('param.width'), false);
+  for (const value of ['', 'a'.repeat(MAX_SOURCE_BYTES + 1)]) assert.equal(syncModelUrl(shared, model, value).hash, '');
+  assert.equal(syncModelUrl(shared, undefined, source).hash, '');
+  assert.equal(syncModelUrl(shared, { open: './test.scad', source }, source).hash, '');
+});
 
 test('source fragments decode once and preserve Unicode, newlines and URL punctuation', () => {
   const source = 'label = "☺ + & # = %20";\n// comment\ncube(1+2);';

@@ -44,6 +44,19 @@ Standalone URLs accept `?open=./wide_dreidel_v6.scad` or a URL-encoded absolute 
 
 For static-only handoff from ChatGPT, use `#source=` plus `encodeURIComponent(source)`, for example `https://ubershmekel.github.io/chat-scad/#source=cube%2810%29%3B`. The entire fragment value is decoded once as UTF-8; literal `+` is preserved rather than treated as a space. Empty source, malformed encoding, and source larger than 2 MiB produce an error. A source fragment takes precedence over `?open=` (including when invalid, without falling back to a fetch), and supports the same `param.*` query overrides and Reset params behavior. Parameter edits retain the original fragment plus overrides; other source edits rewrite the fragment with the full edited code. Local files clear source fragments. Fragment changes also load without refreshing the page. Embedded viewers ignore both URL input paths. The source is not sent in the HTTP request, but is part of the copied link; short models avoid browser/chat URL length limits. No MCP connection is needed for this standalone workflow.
 
+`#sourcez=` carries the same input as compressed UTF-8 source. Its payload is **raw DEFLATE** (RFC 1951, without a zlib/gzip wrapper), encoded as **unpadded Base64url** (`-` and `_` instead of `+` and `/`). For example, in Node.js:
+
+```js
+import { deflateRawSync } from 'node:zlib';
+const source = 'cube(10);';
+const payload = deflateRawSync(Buffer.from(source, 'utf8')).toString('base64url');
+const link = 'https://ubershmekel.github.io/chat-scad/#sourcez=' + payload;
+```
+
+Use **Export → Copy compact link** to share a model from any input path, including local files and raw source edits. The link embeds the current source with parameter and module visibility edits applied; query `open` and `param.*` inputs are removed, and other query values are preserved. These embedded values become the defaults on reopening. Copying does not change the current address or model. Clipboard failure shows a selected, read-only URL for manual copying. This button is available only in the standalone viewer.
+
+Compressed links take precedence over `?open=`, support the same `param.*` query overrides and reset behavior, and retain `#sourcez=` when edited. Opening a local file clears either source fragment. Decoding validates Base64url and UTF-8, rejects malformed or truncated DEFLATE, and stops streaming decompression when output exceeds 2 MiB. Embedded viewers ignore both source fragment formats. No backend is required; code execution is recommended when asking ChatGPT to generate compressed bytes. The README includes copyable prompts for both formats.
+
 `setup:wasm` downloads the exact official single-threaded compiler archive used by OpenSCAD Playground, verifies its pinned SHA-256, and installs it in ignored `vendor/`. It needs network access once. The WASM binary is about 9.6 MB uncompressed. The Node build serves it locally; the separate Pages build loads it directly from the upstream Playground as described below.
 
 `dev` builds and starts the server; it does not watch files. After editing TypeScript, HTML, or CSS, stop the server and rerun `npm.cmd run dev`. On other shells, use `npm` in place of `npm.cmd`.

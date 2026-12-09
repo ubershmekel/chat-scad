@@ -51,6 +51,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.7 ui-monospac
 .export-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 8px; }
 .export-options button { text-align: left; font-size: 14px; padding: 12px; }
 .export-options span { display: block; color: #91a4b7; font-size: 12px; margin-top: 3px; }
+#compact-link { width: 100%; padding: 8px; font: 12px/1.5 ui-monospace, Consolas, monospace; }
 #parts-export { border-top: 1px solid #304252; margin-top: 16px; padding-top: 12px; }
 #parts-export h3 { font-size: 14px; margin: 0; }
 #export-parts-list { display: flex; flex-wrap: wrap; gap: 8px 18px; }

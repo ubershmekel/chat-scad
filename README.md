@@ -38,6 +38,14 @@ Generate self-contained OpenSCAD code and an "Open in Chat SCAD" Markdown link t
 
 The link opens the standalone viewer and needs no MCP server or plugin installation.
 
+For shorter links, open **Export → Copy compact link**. This embeds the current source, parameter edits, and module visibility choices in `#sourcez=` using raw DEFLATE compression and unpadded Base64url. No upload or MCP server is needed. The embedded values become the model's defaults when someone opens the link. If clipboard access is unavailable, the viewer shows a selected link for manual copying. Compressed links support the same `param.*` overrides, source editing, and 2 MiB decoded source limit as `#source=`.
+
+If ChatGPT can run code, copy this prompt to have it generate a compact link directly:
+
+```text
+Generate self-contained OpenSCAD code, then run code to encode its UTF-8 bytes with raw DEFLATE (no zlib or gzip wrapper), followed by URL-safe Base64 with trailing = padding removed. Return an "Open in Chat SCAD" Markdown link to https://ubershmekel.github.io/chat-scad/#sourcez= followed by that payload. Compute the payload by running code; do not guess it or use a sandbox file URL. If you cannot run code, use #source= with the complete SCAD text percent-encoded instead, including ( as %28 and ) as %29.
+```
+
 Text uses bundled Liberation Sans, Serif, and Mono fonts, each in regular, bold, italic, and bold italic styles. They are loaded into the compiler automatically in both the hosted and local viewer; fonts installed on your computer are not available to the browser compiler. Other font names use Fontconfig fallback, which may change the lettering's appearance and dimensions. Custom fonts, external libraries, and imported files aren't supported yet.
 
 ## Run locally

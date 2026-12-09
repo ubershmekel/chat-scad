@@ -1,7 +1,94 @@
 import { test, expect } from '@playwright/test';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
 
 const source = 'width = 10; label = "Boat"; enabled = true; coords = [0,0,0];\necho(label, enabled, coords); cube(width);';
 const port = Number(process.env.CHAT_SCAD_TEST_PORT ?? 3000);
+
+for (const base of ['/', `http://localhost:${port + 2}/chat-scad/`]) test(`compact links copy current source, compile and retain edits at ${base}`, async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const inline = 'width = 10; label = "Boat + & # = %20 ☺";\necho(label); module body() { cube(width); } body();';
+  await page.goto(base + '?theme=dark');
+  await page.getByRole('tab', { name: 'Export', exact: true }).click();
+  const copy = page.getByRole('button', { name: 'Copy compact link', exact: true });
+  await expect(copy).toBeDisabled();
+  await page.locator('#file').setInputFiles({ name: 'local.scad', mimeType: 'text/plain', buffer: Buffer.from(inline) });
+  await expect(page.getByRole('status')).toContainText('12 triangles', { timeout: 60_000 });
+  await page.getByRole('tab', { name: 'Params', exact: true }).click();
+  const width = page.getByRole('spinbutton', { name: 'width', exact: true });
+  await width.fill('20'); await width.press('Enter');
+  await expect(page.getByRole('status')).toContainText('12 triangles', { timeout: 60_000 });
+  await page.getByRole('tab', { name: 'Export', exact: true }).click();
+  const currentUrl = page.url();
+  await copy.click();
+  await expect(page.locator('#compact-link-status')).toHaveText('Compact link copied.');
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  expect(page.url()).toBe(currentUrl);
+  const url = new URL(link);
+  expect([...url.searchParams]).toEqual([['theme', 'dark']]);
+  expect(url.hash).toMatch(/^#sourcez=[A-Za-z0-9_-]+$/);
+  expect(inflateRawSync(Buffer.from(url.hash.slice(9), 'base64url')).toString()).toBe(inline.replace('width = 10', 'width = 20'));
+  const fetched: string[] = [];
+  page.on('request', request => { if (new URL(request.url()).pathname.endsWith('.scad')) fetched.push(request.url()); });
+  await page.goto(link);
+  await expect(page.getByRole('status')).toContainText('12 triangles', { timeout: 60_000 });
+  await expect(page.locator('#log')).toContainText('Boat + & # = %20 ☺');
+  await page.getByRole('tab', { name: 'Params', exact: true }).click();
+  await width.fill('30'); await width.press('Enter');
+  await expect.poll(() => new URL(page.url()).searchParams.get('param.width')).toBe('30');
+  expect(new URL(page.url()).hash).toBe(url.hash);
+  await page.reload();
+  await expect(page.getByRole('status')).toContainText('12 triangles', { timeout: 60_000 });
+  await page.getByRole('tab', { name: 'Params', exact: true }).click();
+  await page.getByRole('button', { name: 'Reset params', exact: true }).click();
+  await expect(width).toHaveValue('20');
+  await page.getByRole('tab', { name: 'Source', exact: true }).click();
+  const edited = inline.replace('width = 10', 'width = 20') + '\nsphere(2);';
+  await page.locator('#source').fill(edited);
+  await expect.poll(() => inflateRawSync(Buffer.from(new URL(page.url()).hash.slice(9), 'base64url')).toString()).toBe(edited);
+  await page.reload();
+  await expect(page.getByRole('status')).toContainText('triangles', { timeout: 60_000 });
+  await expect(page.locator('#source')).toHaveValue(edited);
+  expect(fetched).toEqual([]);
+  await page.getByRole('tab', { name: 'Source', exact: true }).click();
+  await page.locator('#source').fill('');
+  await expect.poll(() => new URL(page.url()).hash).toBe('');
+  await page.getByRole('tab', { name: 'Export', exact: true }).click();
+  await expect(copy).toBeDisabled();
+});
+
+test('compact link fallback includes hidden modules and stays selectable after compilation', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => { throw new Error('Denied'); } } });
+  });
+  const inline = 'module hidden() { cube(10); } hidden(); sphere(2);';
+  await page.goto('/#source=' + encodeURIComponent(inline));
+  await expect(page.getByRole('status')).toContainText('triangles', { timeout: 60_000 });
+  await page.getByRole('checkbox', { name: 'Show hidden (line 1)', exact: true }).uncheck();
+  await page.getByRole('tab', { name: 'Export', exact: true }).click();
+  await page.getByRole('button', { name: 'Copy compact link', exact: true }).click();
+  const fallback = page.getByRole('textbox', { name: 'Compact model link', exact: true });
+  await expect(fallback).toBeVisible();
+  const link = await fallback.inputValue();
+  const decoded = inflateRawSync(Buffer.from(new URL(link).hash.slice(9), 'base64url')).toString();
+  expect(decoded).not.toContain('cube(10)');
+  expect(decoded).toContain('sphere(2)');
+  await expect(page.getByRole('status')).toContainText('triangles', { timeout: 60_000 });
+  await expect(fallback).toBeVisible();
+  expect(await fallback.evaluate((element: HTMLTextAreaElement) => element.selectionEnd - element.selectionStart)).toBe(link.length);
+  await page.screenshot({ path: '.research/compact-link-mobile.png' });
+});
+
+test('malformed and oversized compressed links fail without fetching a model', async ({ page }) => {
+  const fetched: string[] = [];
+  page.on('request', request => { if (new URL(request.url()).pathname.endsWith('.scad')) fetched.push(request.url()); });
+  await page.goto('/?open=./must-not-fetch.scad#sourcez=_w');
+  await expect(page.getByRole('alert')).toContainText('Invalid compressed source link');
+  const payload = deflateRawSync(Buffer.from('a'.repeat(2 * 1024 * 1024 + 1))).toString('base64url');
+  await page.evaluate(payload => { location.hash = 'sourcez=' + payload; }, payload);
+  await expect(page.getByRole('alert')).toContainText('2 MiB limit');
+  expect(fetched).toEqual([]);
+});
 
 for (const base of ['/', `http://localhost:${port + 2}/chat-scad/`]) test(`source links compile without fetching a model and survive edits at ${base}`, async ({ page }) => {
   const inline = 'width = 10; label = "Boat + & # = %20 ☺";\necho(label); cube(width);';

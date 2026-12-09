@@ -11,7 +11,7 @@ import { applyModuleVisibility, findModules } from './scad-modules.js';
 import type { ScadModule } from './scad-modules.js';
 import { ParamsPanel } from './params-panel.js';
 import { findParameters, resetParameters } from './scad-params.js';
-import { applyUrlParameters, sourceFromHash, syncModelUrl } from './model-url.js';
+import { applyUrlParameters, compactModelUrl, hasSourceHash, sourceFromHash, syncModelUrl } from './model-url.js';
 import type { UrlModel } from './model-url.js';
 import { objectMeshes } from './export-parts.js';
 import { export3mfObjects } from './export-3mf.js';
@@ -33,6 +33,16 @@ const cancelButton = $<HTMLButtonElement>('#cancel');
 const sourceEditor = $<HTMLTextAreaElement>('#source');
 const renderButton = $<HTMLButtonElement>('#render');
 const saveSourceButton = $<HTMLButtonElement>('#save-source');
+const copyLinkButton = $<HTMLButtonElement>('#copy-compact-link');
+const compactLink = $<HTMLTextAreaElement>('#compact-link');
+const compactLinkStatus = $('#compact-link-status');
+let compactLinkRevision = 0;
+function clearCompactLink() {
+  ++compactLinkRevision;
+  compactLink.hidden = true;
+  compactLink.value = '';
+  compactLinkStatus.textContent = '';
+}
 const rotateModel = $<HTMLInputElement>('#rotate-model');
 const resetParamsButton = $<HTMLButtonElement>('#reset-params');
 let originalSource = '';
@@ -81,11 +91,12 @@ shareHint.hidden = true;
 $('#params').before(shareHint);
 function updateModelUrl() {
   if (embedded) return;
+  clearCompactLink();
   urlSource = sourceEditor.value;
   const url = syncModelUrl(new URL(location.href), urlModel, sourceEditor.value);
   if (url.href !== location.href) history.replaceState(history.state, '', url);
   shareHint.hidden = !sourceEditor.value;
-  shareHint.textContent = url.hash.startsWith('#source=')
+  shareHint.textContent = hasSourceHash(url.hash)
     ? 'Copy the address bar URL to share this source and its parameter values.'
     : url.searchParams.has('open') ? 'Copy the address bar URL to share these parameter values.'
     : 'Open a sample or a model URL to share parameter values in the address bar. Download .scad to share local source edits.';
@@ -477,6 +488,7 @@ function updateExport() {
   export3mfButton.title = exportButton.title;
   saveSourceButton.disabled = !sourceEditor.value || !canExport || busy;
   saveSourceButton.title = exportButton.title;
+  copyLinkButton.disabled = !sourceEditor.value.trim();
   const multipleObjects = (compiledMesh?.components.length ?? 0) > 1;
   parts3mfButton.hidden = !multipleObjects;
   parts3mfButton.disabled = !multipleObjects || !canExport || busy;
@@ -570,6 +582,7 @@ function loadSource(source: string, fileName: string, model?: UrlModel) {
 }
 
 function renderSource() {
+  clearCompactLink();
   ++loadRevision;
   fetchController?.abort();
   if (sourceEditor.value !== urlSource) updateModelUrl();
@@ -673,6 +686,28 @@ saveSourceButton.onclick = () => {
     const bytes = new TextEncoder().encode(source).buffer;
     send({ type: 'export', bytes, mimeType: 'text/plain', name }, [bytes]);
   } else download(source, name, 'text/plain');
+};
+copyLinkButton.onclick = async () => {
+  clearCompactLink();
+  const revision = compactLinkRevision;
+  let link: string;
+  try {
+    link = compactModelUrl(new URL(location.href), applyModuleVisibility(sourceEditor.value, modules, hiddenModules)).href;
+  } catch (error) {
+    compactLinkStatus.textContent = error instanceof Error ? error.message : String(error);
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(link);
+    if (revision === compactLinkRevision) compactLinkStatus.textContent = 'Compact link copied.';
+  } catch {
+    if (revision !== compactLinkRevision) return;
+    compactLink.value = link;
+    compactLink.hidden = false;
+    compactLink.focus();
+    compactLink.select();
+    compactLinkStatus.textContent = 'Clipboard unavailable. Copy the selected link below.';
+  }
 };
 function exportModel(format: 'stl' | '3mf') {
   const bytes = format === 'stl' ? stl : threeMf;
@@ -812,6 +847,7 @@ async function openUrl(value: string) {
 }
 if (embedded) {
   $('#open-file').hidden = true;
+  copyLinkButton.hidden = true;
   $('#sample').hidden = true;
   selectTab('view');
   status.textContent = 'Waiting for selected file…';
@@ -848,7 +884,9 @@ else {
     try {
       const source = sourceFromHash(location.hash);
       if (source !== undefined) {
-        loadSource(applyUrlParameters(source, new URLSearchParams(location.search)), 'model.scad', { fragment: true, source });
+        loadSource(applyUrlParameters(source, new URLSearchParams(location.search)), 'model.scad', {
+          fragment: true, source, compressed: location.hash.startsWith('#sourcez='),
+        });
       } else {
         const open = new URLSearchParams(location.search).get('open');
         if (open) void openUrl(open);
