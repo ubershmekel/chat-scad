@@ -66,6 +66,8 @@ const assets: Record<string, [string, string]> = {
   '/compiler.worker.js': ['compiler.worker.js', 'text/javascript; charset=utf-8'],
   '/openscad.js': ['openscad.js', 'text/javascript; charset=utf-8'],
   '/openscad.wasm': ['openscad.wasm', 'application/wasm'],
+  '/liberation-fonts.zip': ['liberation-fonts.zip', 'application/zip'],
+  '/Liberation-Fonts-LICENSE.txt': ['Liberation-Fonts-LICENSE.txt', 'text/plain; charset=utf-8'],
   ...Object.fromEntries(sampleFiles.map(name => [`/${encodeURIComponent(name)}`, [name, 'text/plain; charset=utf-8'] as [string, string]])),
   '/OPENSCAD-COPYING.txt': ['OPENSCAD-COPYING.txt', 'text/plain; charset=utf-8'],
   '/LICENSE.txt': ['LICENSE.txt', 'text/plain; charset=utf-8'],

@@ -4,11 +4,13 @@ import { createHash } from 'node:crypto';
 
 const pages = process.argv.includes('--pages');
 const publicDir = pages ? 'dist/pages' : 'dist/public';
+const fontArchive = await readFile('assets/liberation-fonts.zip');
+const fontVersion = createHash('sha256').update(fontArchive).digest('hex').slice(0, 16);
 // The HTML, bundle, stylesheet, and worker must come from one build. Pages can
 // cache each URL independently, so changing content needs a fresh cache key.
 const versionFiles = ['scripts/build.mjs', 'package-lock.json', ...(await readdir('src')).sort().map(name => `src/${name}`)];
 const inputs = await Promise.all(versionFiles.map(async path => [path, await readFile(path, 'utf8')]));
-const buildVersion = createHash('sha256').update(JSON.stringify({ pages, inputs })).digest('hex').slice(0, 16);
+const buildVersion = createHash('sha256').update(JSON.stringify({ pages, inputs, fontVersion })).digest('hex').slice(0, 16);
 // Social crawlers need absolute image URLs; regular assets stay path-relative.
 const siteUrl = new URL(process.env.SITE_URL ?? 'https://ubershmekel.github.io/chat-scad/');
 if (!['http:', 'https:'].includes(siteUrl.protocol) || siteUrl.username || siteUrl.password || siteUrl.search || siteUrl.hash) {
@@ -40,7 +42,7 @@ await Promise.all([
     define: { BUILD_VERSION: JSON.stringify(buildVersion) } }),
   build({ entryPoints: ['src/compiler.worker.ts'], outfile: `${publicDir}/compiler.worker.js`,
     bundle: true, format: 'esm', platform: 'browser', target: 'es2022', minify: true, external: ['./openscad.js'],
-    define: { UPSTREAM_COMPILER: String(pages) } }),
+    define: { UPSTREAM_COMPILER: String(pages), FONT_ASSET: JSON.stringify(`./liberation-fonts.zip?v=${fontVersion}`) } }),
   ...pages ? [] : [
   build({ entryPoints: ['src/bridge.ts'], outfile: 'dist/bridge.js', bundle: true,
     format: 'iife', platform: 'browser', target: 'es2022', minify: true,
@@ -54,6 +56,8 @@ await Promise.all([
   ...['logo.svg', 'favicon.svg', 'favicon-32.png', 'apple-touch-icon.png', 'social-preview.png'].map(name => cp(`assets/${name}`, `${publicDir}/${name}`)),
   cp('src/viewer.css', `${publicDir}/viewer.css`),
   cp('licenses/OpenSCAD-COPYING.txt', `${publicDir}/OPENSCAD-COPYING.txt`),
+  writeFile(`${publicDir}/liberation-fonts.zip`, fontArchive),
+  cp('licenses/Liberation-Fonts-LICENSE.txt', `${publicDir}/Liberation-Fonts-LICENSE.txt`),
   cp('LICENSE', `${publicDir}/LICENSE.txt`),
   cp('THIRD_PARTY_NOTICES.md', `${publicDir}/THIRD_PARTY_NOTICES.md`),
   writeFile(`${publicDir}/samples.json`, JSON.stringify(sampleFiles)),

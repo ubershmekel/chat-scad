@@ -4,8 +4,10 @@ import { BufferAttribute, BufferGeometry, Mesh } from 'three';
 import { STLExporter } from 'three/addons/exporters/STLExporter.js';
 import { export3mf } from './export-3mf.js';
 import { loadUpstreamCompiler } from './upstream-compiler.js';
+import { installCompilerFonts, loadCompilerFonts } from './compiler-fonts.js';
 
 declare const UPSTREAM_COMPILER: boolean;
+declare const FONT_ASSET: string;
 
 // Keep the upstream Emscripten loader separate. It finds its .wasm beside itself.
 // A fresh worker per compilation also isolates the compiler's exit/runtime state.
@@ -22,13 +24,16 @@ worker.onmessage = async ({ data }) => {
   try {
     if (typeof data.source !== 'string' || new TextEncoder().encode(data.source).length > MAX_SOURCE_BYTES) throw new Error('Source exceeds the 2 MiB limit.');
     worker.postMessage({ type: 'status', message: 'Loading OpenSCAD WebAssembly…' });
-    const { OpenSCAD, wasmBinary } = UPSTREAM_COMPILER
-      ? await loadUpstreamCompiler()
-      : { OpenSCAD: (await import('./openscad.js')).default, wasmBinary: undefined };
+    const [{ OpenSCAD, wasmBinary }, fonts] = await Promise.all([UPSTREAM_COMPILER
+      ? loadUpstreamCompiler()
+      : import('./openscad.js').then(({ default: OpenSCAD }) => ({ OpenSCAD, wasmBinary: undefined })),
+      loadCompilerFonts(new URL(FONT_ASSET, import.meta.url)),
+    ]);
     const module = await OpenSCAD({ noInitialRun: true,
       wasmBinary,
       locateFile: (name) => new URL(name, import.meta.url).href, print, printErr: print,
     });
+    installCompilerFonts(module, fonts);
     worker.postMessage({ type: 'status', message: 'Compiling model…' });
     module.FS.writeFile('/input.scad', data.source);
     const exit = module.callMain(['/input.scad', '--backend=Manifold', '--export-format=off', '-o', '/output.off']);

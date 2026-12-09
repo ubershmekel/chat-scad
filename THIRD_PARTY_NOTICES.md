@@ -14,8 +14,11 @@ Original chat-scad source code is MIT-licensed; see [LICENSE](LICENSE). MIT is G
 | Three.js | MIT | [Repository](https://github.com/mrdoob/three.js) |
 | Zod | MIT | [Repository](https://github.com/colinhacks/zod) |
 | fflate (ZIP packaging) | MIT | [Repository](https://github.com/101arrowz/fflate) |
+| Liberation Sans, Serif, and Mono fonts | SIL Open Font License 1.1 | [Pinned font source](https://github.com/shantigilbert/liberation-fonts-ttf/tree/ef7161f03e305982b0b247e9a0b7cc472376dd83) |
 
 The build retains esbuild's bundled dependency legal comments in the generated JavaScript. The compiler's original license is preserved in [licenses/OpenSCAD-COPYING.txt](licenses/OpenSCAD-COPYING.txt) and served beside the assets as `OPENSCAD-COPYING.txt`. Preserve these notices when distributing the built viewer.
+
+`assets/liberation-fonts.zip` contains the twelve unmodified Liberation TTF files (regular, bold, italic, and bold italic for Sans, Serif, and Mono) from the pinned source above, plus its original `LICENSE` and `AUTHORS`. This is the Liberation revision pinned by OpenSCAD Playground. The font license and copyright notices are also preserved in [licenses/Liberation-Fonts-LICENSE.txt](licenses/Liberation-Fonts-LICENSE.txt), served as `Liberation-Fonts-LICENSE.txt`. Both viewer builds ship the archive; no external font service is required. These fonts remain under the SIL OFL, independently of the viewer's code license.
 
 The compiler's dependency/build sources are maintained by [OpenSCAD](https://github.com/openscad/openscad) and its [WASM port](https://github.com/openscad/openscad-wasm). The Node build downloads and serves the pinned compiler unmodified. When redistributing that binary, provide the complete corresponding source, including the build's dependencies and scripts, or another GPL-compliant source offer. An upstream repository link alone does not establish that obligation has been met for a distributed binary.
 

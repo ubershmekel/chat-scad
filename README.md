@@ -22,7 +22,7 @@ Drop a `.scad` file into the window, choose **Open .scad**, or open **Sample** t
 
 Open a URL directly with `?open=./wide_dreidel_v6.scad` or `?open=https%3A%2F%2Fexample.com%2Fmodel.scad`. Relative URLs resolve from the viewer page (including its hosting subpath). Absolute HTTP(S) URLs must return raw SCAD and allow browser CORS requests; no credentials are sent. Source downloads are limited to 2 MiB. For example: [open the dreidel in the web viewer](https://ubershmekel.github.io/chat-scad/?open=./wide_dreidel_v6.scad).
 
-Use self-contained 3D models; external libraries, fonts, and imported files aren't included yet.
+Text uses bundled Liberation Sans, Serif, and Mono fonts, each in regular, bold, italic, and bold italic styles. They are loaded into the compiler automatically in both the hosted and local viewer; fonts installed on your computer are not available to the browser compiler. Other font names use Fontconfig fallback, which may change the lettering's appearance and dimensions. Custom fonts, external libraries, and imported files aren't supported yet.
 
 ## Run locally
 
