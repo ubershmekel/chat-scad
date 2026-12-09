@@ -75,6 +75,13 @@ test('Params edits numbers, recenters sliders on release, and preserves hidden m
   await page.setViewportSize({ width: 320, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: 'test-results/params-mobile.png' });
+  await page.getByRole('button', { name: 'Reset params', exact: true }).click();
+  await expect(number).toHaveValue('10');
+  await expect(depth).toHaveValue('4');
+  await expect(page.locator('#source')).toHaveValue(source);
+  await expect(page.getByRole('status')).toContainText('12 triangles', { timeout: 60_000 });
+  await page.getByRole('tab', { name: 'View', exact: true }).click();
+  await expect(page.getByRole('checkbox', { name: /^Show handle/ })).not.toBeChecked();
 });
 
 test('dreidel part select shows all modes and supports keyboard selection without clearing its value', async ({ page }) => {

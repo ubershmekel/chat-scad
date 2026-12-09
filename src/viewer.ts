@@ -10,6 +10,7 @@ import type { CompileResult } from './shared.js';
 import { applyModuleVisibility, findModules } from './scad-modules.js';
 import type { ScadModule } from './scad-modules.js';
 import { ParamsPanel } from './params-panel.js';
+import { findParameters, resetParameters } from './scad-params.js';
 import { applyUrlParameters, syncModelUrl } from './model-url.js';
 import { objectMeshes } from './export-parts.js';
 import { export3mfObjects } from './export-3mf.js';
@@ -32,6 +33,8 @@ const sourceEditor = $<HTMLTextAreaElement>('#source');
 const renderButton = $<HTMLButtonElement>('#render');
 const saveSourceButton = $<HTMLButtonElement>('#save-source');
 const rotateModel = $<HTMLInputElement>('#rotate-model');
+const resetParamsButton = $<HTMLButtonElement>('#reset-params');
+let originalSource = '';
 const paramsPanel = new ParamsPanel($('#params'), source => {
   sourceEditor.value = source;
   updateModelUrl();
@@ -96,6 +99,8 @@ let worker: Worker | undefined;
 let timer: number | undefined;
 let loadRevision = 0;
 let mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | undefined;
+let originalColors: Float32Array | undefined;
+let triangleLines: THREE.LineSegments<THREE.WireframeGeometry, THREE.LineBasicMaterial> | undefined;
 let renderer: THREE.WebGLRenderer | undefined;
 let controls: TrackballControls | undefined;
 let composer: EffectComposer | undefined;
@@ -108,6 +113,12 @@ const sceneLights: Array<{ light: THREE.DirectionalLight; direction: THREE.Vecto
 let grainTexture: THREE.DataTexture | undefined;
 const grainToggle = $<HTMLInputElement>('#grain');
 const edgesToggle = $<HTMLInputElement>('#edges');
+const renderMode = $<HTMLSelectElement>('#render-mode');
+const noShadowsButton = $<HTMLButtonElement>('#no-shadows');
+const bodyColor = $<HTMLInputElement>('#body-color');
+const cutColor = $<HTMLInputElement>('#cut-color');
+const defaultBodyColor = new THREE.Color(bodyColor.defaultValue);
+const defaultCutColor = new THREE.Color(cutColor.defaultValue);
 const animateLights = $<HTMLInputElement>('#animate-lights');
 const lightOrbitAxis = new THREE.Vector3(0, 0, 1);
 let lightRotation = 0;
@@ -147,10 +158,68 @@ function applyGrain() {
 }
 grainToggle.onchange = applyGrain;
 function applyEdges() {
-  if (edgePass) edgePass.enabled = edgesToggle.checked;
+  if (edgePass) edgePass.enabled = edgesToggle.checked && renderMode.value !== 'wireframe';
   needsRender = true;
 }
 edgesToggle.onchange = applyEdges;
+function applyAppearance() {
+  const wireframe = renderMode.value === 'wireframe';
+  const shadedWireframe = renderMode.value === 'shaded-wireframe';
+  const noShadows = noShadowsButton.getAttribute('aria-pressed') === 'true';
+  const shadows = !noShadows && !wireframe;
+  if (mesh) {
+    mesh.material.wireframe = wireframe;
+    // Push filled triangles back slightly so their overlay lines do not flicker.
+    mesh.material.polygonOffset = shadedWireframe;
+    mesh.material.polygonOffsetFactor = mesh.material.polygonOffsetUnits = 1;
+    if (shadedWireframe && !triangleLines) {
+      triangleLines = new THREE.LineSegments(new THREE.WireframeGeometry(mesh.geometry),
+        new THREE.LineBasicMaterial({ color: 0x101923, toneMapped: false }));
+      mesh.add(triangleLines);
+    }
+    if (triangleLines) triangleLines.visible = shadedWireframe;
+    mesh.castShadow = mesh.receiveShadow = shadows;
+    mesh.material.needsUpdate = true;
+  }
+  if (renderer) {
+    renderer.shadowMap.enabled = shadows;
+    renderer.shadowMap.needsUpdate = true;
+  }
+  if (cavityShading) {
+    // Keep normals/depth current for edges even when occlusion is turned off.
+    cavityShading.enabled = !wireframe;
+    cavityShading.blendIntensity = noShadows ? 0 : 0.75;
+  }
+  applyEdges();
+}
+renderMode.onchange = applyAppearance;
+noShadowsButton.onclick = () => {
+  noShadowsButton.setAttribute('aria-pressed', String(noShadowsButton.getAttribute('aria-pressed') !== 'true'));
+  applyAppearance();
+};
+function applyPreviewColors() {
+  if (!mesh || !originalColors) return;
+  const sourceColors = originalColors;
+  const colors = mesh.geometry.getAttribute('color');
+  const body = new THREE.Color(bodyColor.value);
+  const cut = new THREE.Color(cutColor.value);
+  const matches = (offset: number, color: THREE.Color) => Math.abs(sourceColors[offset] - color.r) < 0.000001
+    && Math.abs(sourceColors[offset + 1] - color.g) < 0.000001
+    && Math.abs(sourceColors[offset + 2] - color.b) < 0.000001;
+  for (let i = 0; i < colors.count; i++) {
+    const offset = i * 3;
+    const replacement = matches(offset, defaultBodyColor) ? body : matches(offset, defaultCutColor) ? cut : undefined;
+    colors.setXYZ(i, replacement?.r ?? sourceColors[offset], replacement?.g ?? sourceColors[offset + 1], replacement?.b ?? sourceColors[offset + 2]);
+  }
+  colors.needsUpdate = true;
+  needsRender = true;
+}
+bodyColor.oninput = cutColor.oninput = applyPreviewColors;
+$('#reset-colors').onclick = () => {
+  bodyColor.value = bodyColor.defaultValue;
+  cutColor.value = cutColor.defaultValue;
+  applyPreviewColors();
+};
 animateLights.onchange = () => { needsRender = true; };
 rotateModel.onchange = () => { needsRender = true; };
 
@@ -257,7 +326,7 @@ function initializeScene() {
   edgePass.uniforms.tNormal.value = cavityShading.normalTexture;
   edgePass.uniforms.tDepth.value = cavityShading.depthTexture;
   composer.addPass(edgePass);
-  applyEdges();
+  applyAppearance();
   composer.addPass(new OutputPass());
   const resize = () => {
     if (!renderer) return;
@@ -312,12 +381,16 @@ function initializeScene() {
 }
 
 function clearModel() {
+  triangleLines?.geometry.dispose();
+  triangleLines?.material.dispose();
+  triangleLines = undefined;
   if (mesh) {
     scene.remove(mesh);
     mesh.geometry.dispose();
     mesh.material.dispose();
     mesh = undefined;
   }
+  originalColors = undefined;
   compiledMesh = undefined;
   refreshExportObjects();
   stl = undefined;
@@ -349,7 +422,8 @@ function fit() {
 function renderMesh(data: Extract<CompileResult, { type: 'done' }>) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(data.positions).slice(), 3));
-  geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(data.colors), 3));
+  originalColors = new Float32Array(data.colors);
+  geometry.setAttribute('color', new THREE.BufferAttribute(originalColors.slice(), 3));
   const positions = geometry.getAttribute('position');
   if (!positions || positions.count === 0) { geometry.dispose(); throw new Error('The model contains no 3D triangles.'); }
   geometry.computeBoundingBox();
@@ -377,7 +451,8 @@ function renderMesh(data: Extract<CompileResult, { type: 'done' }>) {
     bumpScale: radius * 0.00015, side: THREE.DoubleSide }));
   mesh.rotation.z = modelRotation;
   applyGrain();
-  mesh.castShadow = mesh.receiveShadow = true;
+  applyPreviewColors();
+  applyAppearance();
   scene.add(mesh);
   fitButton.disabled = false;
   fit();
@@ -473,6 +548,8 @@ function refreshModules(preserveVisibility = false) {
 function loadSource(source: string, fileName: string, model?: { open: string; source: string }) {
   if ($('#sample').getAttribute('aria-selected') === 'true') selectTab('view');
   sourceEditor.value = source;
+  originalSource = model?.source ?? source;
+  resetParamsButton.disabled = !findParameters(originalSource).length;
   urlModel = model;
   urlSource = source;
   // Preserve the original link's spelling on load; edits use replaceState.
@@ -548,6 +625,13 @@ function compile(source: string) {
 }
 
 fitButton.onclick = fit;
+resetParamsButton.onclick = () => {
+  sourceEditor.value = resetParameters(sourceEditor.value, originalSource);
+  paramsPanel.setSource(sourceEditor.value);
+  updateModelUrl();
+  refreshModules(true);
+  renderSource();
+};
 cancelButton.onclick = () => { ++loadRevision; fetchController?.abort(); stopWorker(); status.textContent = 'Compilation cancelled.'; };
 renderButton.onclick = renderSource;
 sourceEditor.oninput = () => {
@@ -740,6 +824,8 @@ if (embedded) {
     } else if (data.type === 'loading') {
       stopWorker(); clearModel(); errorBox.hidden = true;
       sourceEditor.value = '';
+      originalSource = '';
+      resetParamsButton.disabled = true;
       refreshModules();
       paramsPanel.setSource('');
       renderButton.disabled = saveSourceButton.disabled = true;

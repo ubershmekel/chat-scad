@@ -57,11 +57,23 @@
               <label><input id="animate-lights" type="checkbox" checked> Auto rotate lights</label>
             </fieldset>
             <fieldset class="view-settings"><legend>Appearance</legend>
+              <label>Render mode <select id="render-mode">
+                <option value="shaded">Shaded</option>
+                <option value="wireframe">Wireframe</option>
+                <option value="shaded-wireframe">Shaded + wireframe</option>
+              </select></label>
               <label><input id="edges" type="checkbox" checked> Show edges</label>
               <label><input id="grain" type="checkbox" checked> Surface grain</label>
+              <button id="no-shadows" type="button" aria-pressed="false">No shadows</button>
+            </fieldset>
+            <fieldset class="view-settings"><legend>Preview colors</legend>
+              <label><input id="body-color" type="color" value="#f9d72c"> Body</label>
+              <label><input id="cut-color" type="color" value="#9dcb51"> Cut faces</label>
+              <button id="reset-colors" type="button">Reset colors</button>
             </fieldset>
           </div>
           <p class="panel-hint">Drag to rotate freely · Right-drag to pan · Scroll to zoom. Auto rotation turns the model opposite the lights.</p>
+          <p class="panel-hint">Preview colors replace the default yellow body and green cut-face colors. Other source colors and exported files keep their original colors.</p>
           <section id="objects-panel" aria-labelledby="objects-title">
             <h3 id="objects-title">Objects (modules)</h3>
             <p class="panel-hint">Modules define reusable shapes. Uncheck one to disable all its calls and recompile. This list includes helpers and inactive modules, not individual rendered objects.</p>
@@ -70,6 +82,8 @@
         </section>
         <section id="params-panel" role="tabpanel" aria-labelledby="params-tab" tabindex="0" hidden>
           <h2>Parameters</h2>
+          <button id="reset-params" type="button" disabled>Reset params</button>
+          <p class="panel-hint">Reset to the model’s original parameter values and remove their URL overrides.</p>
           <p class="panel-hint" id="params-help">Edit top-level variables. Changes render on Enter or when you leave a field. Release a slider to apply its value and recenter at 1×. Arrays and expressions use OpenSCAD syntax.</p>
           <div id="params" aria-describedby="params-help">Open a model to see its parameters.</div>
         </section>

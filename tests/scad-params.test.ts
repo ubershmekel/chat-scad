@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { findParameters, replaceParameter, scaleParameter } from '../src/scad-params.js';
+import { findParameters, replaceParameter, resetParameters, scaleParameter } from '../src/scad-params.js';
 
 test('finds top-level variables without listing scoped assignments or comment/string contents', () => {
   const source = `// fake = 9;
@@ -74,6 +74,13 @@ test('numeric scaling has a centered 1x and handles fractions, negatives and zer
     assert.equal(scaleParameter(value, 0), value);
     assert.equal(scaleParameter(value, 1), value * 2);
   }
+});
+
+test('reset restores original expressions and duplicate assignments without discarding source edits', () => {
+  const original = 'width = 10; width = 20; label = "old"; enabled = true; coords = [0,0,0]; shift = width / 2; cube(width);';
+  const edited = 'width = 99; width = 88; label = "tweak"; enabled = false; coords = [1,2,3]; shift = 7; sphere(width); extra = 5; // keep';
+  assert.equal(resetParameters(edited, original), original.replace('cube(width);', 'sphere(width); extra = 5; // keep'));
+  assert.equal(resetParameters('cube(3);', original), 'cube(3);');
 });
 
 test('dreidel exposes the part options, every top-level assignment, and arrays', async () => {

@@ -44,3 +44,25 @@ test('URL parameter errors explain the value and a local file clears stale shari
   await expect(page.getByRole('status')).toContainText('12 triangles', { timeout: 60_000 });
   expect(new URL(page.url()).search).toBe('');
 });
+
+test('Reset params restores model defaults after a shared URL reload and clears overrides', async ({ page }) => {
+  await page.route('**/share.scad', route => route.fulfill({ contentType: 'text/plain', body: source }));
+  await page.goto('/?open=./share.scad&param.width=15&param.label=Tweak&param.enabled=false&param.coords=%5B1,2,3%5D&theme=dark#view');
+  await expect(page.getByRole('status')).toContainText('12 triangles', { timeout: 60_000 });
+  await page.reload();
+  await expect(page.getByRole('status')).toContainText('12 triangles', { timeout: 60_000 });
+  await page.getByRole('tab', { name: 'Params', exact: true }).click();
+  await page.getByRole('button', { name: 'Reset params', exact: true }).click();
+  await expect(page.getByRole('spinbutton', { name: 'width', exact: true })).toHaveValue('10');
+  await expect(page.getByRole('textbox', { name: 'label', exact: true })).toHaveValue('Boat');
+  await expect(page.getByRole('checkbox', { name: 'enabled', exact: true })).toBeChecked();
+  await expect(page.getByRole('textbox', { name: 'coords', exact: true })).toHaveValue('[0,0,0]');
+  await expect(page.getByRole('status')).toContainText('12 triangles', { timeout: 60_000 });
+  await expect(page.locator('#source')).toHaveValue(source);
+  const url = new URL(page.url());
+  expect([...url.searchParams]).toEqual([['theme', 'dark'], ['open', './share.scad']]);
+  expect(url.hash).toBe('#view');
+  await page.reload();
+  await expect(page.getByRole('status')).toContainText('12 triangles', { timeout: 60_000 });
+  await expect(page.locator('#log')).toContainText('ECHO: "Boat", true, [0, 0, 0]');
+});

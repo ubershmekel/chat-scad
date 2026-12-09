@@ -59,6 +59,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.7 ui-monospac
 .view-settings { display: flex; flex-wrap: wrap; gap: 10px 18px; min-width: 0; margin: 0; padding: 8px 12px 10px; border: 1px solid #42596e; }
 .view-settings legend { font-size: 12px; color: #b5c9da; }
 .view-settings label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.view-settings input[type="color"] { width: 36px; height: 28px; padding: 2px; border: 1px solid #42596e; background: #0c131c; cursor: pointer; }
+.view-settings button[aria-pressed="true"] { background: #203f54; color: #bdeaff; border: 1px solid #72cefc; }
 #params { display: grid; gap: 12px; }
 .param-row { display: grid; grid-template-columns: minmax(130px, .7fr) minmax(120px, 1fr) minmax(180px, 1.4fr); align-items: center; gap: 8px 16px; }
 .param-row > label { font: 13px ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }

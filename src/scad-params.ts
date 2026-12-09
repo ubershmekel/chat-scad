@@ -143,3 +143,18 @@ export function replaceParameter(source: string, parameter: ScadParameter, value
 export function scaleParameter(value: number, position: number): number {
   return Number((value * Math.pow(2, position)).toPrecision(12));
 }
+
+/** Restore loaded parameter expressions while preserving other source edits. */
+export function resetParameters(source: string, original: string): string {
+  const defaults = new Map<string, string[]>();
+  for (const parameter of findParameters(original)) {
+    const expressions = defaults.get(parameter.name) ?? [];
+    expressions.push(parameter.expression);
+    defaults.set(parameter.name, expressions);
+  }
+  const replacements = findParameters(source).map(parameter => ({ parameter, expression: defaults.get(parameter.name)?.shift() }));
+  for (const { parameter, expression } of replacements.reverse()) {
+    if (expression != null) source = source.slice(0, parameter.valueStart) + expression + source.slice(parameter.valueEnd);
+  }
+  return source;
+}

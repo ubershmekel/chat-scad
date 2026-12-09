@@ -35,6 +35,7 @@ test('default model rotation changes geometry and unchecking freezes geometry wh
   });
   await page.goto('/');
   expect(staleBundleRequested).toBe(false);
+  await page.getByRole('tab', { name: 'View', exact: true }).click();
   await expect(page.getByRole('checkbox', { name: 'Auto rotate model', exact: true })).toBeChecked();
   await expect(page.getByRole('checkbox', { name: 'Auto rotate lights', exact: true })).toBeChecked();
   await page.getByRole('checkbox', { name: 'Show edges', exact: true }).uncheck();

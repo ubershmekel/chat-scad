@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { strFromU8, unzipSync } from 'fflate';
@@ -6,6 +6,29 @@ import { chooseSample, exportFile, openViewer, setViewToggle } from './helpers.j
 
 const testPort = Number(process.env.CHAT_SCAD_TEST_PORT ?? 3000);
 const testOrigin = `http://localhost:${testPort}`;
+
+async function expectSamePreview(page: Page, before: Buffer, after: Buffer) {
+  const differentPixels = await page.evaluate(async ({ before, after }) => {
+    const pixels = async (bytes: number[]) => {
+      const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes).buffer], { type: 'image/png' }));
+      const canvas = document.createElement('canvas');
+      canvas.width = bitmap.width; canvas.height = bitmap.height;
+      const context = canvas.getContext('2d')!;
+      context.drawImage(bitmap, 0, 0);
+      bitmap.close();
+      return context.getImageData(0, 0, canvas.width, canvas.height).data;
+    };
+    const [a, b] = await Promise.all([pixels(before), pixels(after)]);
+    if (a.length !== b.length) return Infinity;
+    let different = 0;
+    for (let i = 0; i < a.length; i += 4) {
+      if ([0, 1, 2].some(channel => Math.abs(a[i + channel] - b[i + channel]) > 2)) different++;
+    }
+    return different;
+  }, { before: Array.from(before), after: Array.from(after) });
+  // Re-rendering can round a few edge pixels differently on software WebGL.
+  expect(differentPixels).toBeLessThan(20);
+}
 
 test('Pages artifact compiles and exports under a repository subpath with document CSP', async ({ page }) => {
   const errors: string[] = [];
@@ -249,6 +272,115 @@ test('half-millimeter bottom recesses are darker than an otherwise identical fla
   await load('color("white") difference() { cube([60,60,10], center=true); translate([0,0,-5]) cube([4,4,1], center=true); }');
   await page.locator('canvas').screenshot({ path: 'test-results/recess-contrast.png' });
   await expect.poll(centerBrightness).toBeLessThan(flat * 0.85);
+  expect(errors).toEqual([]);
+});
+
+test('wireframe and no shadows update immediately and restore solid shading', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => {
+    if (message.type() === 'error' && /THREE|WebGL|shader/i.test(message.text())) errors.push(message.text());
+  });
+  await openViewer(page);
+  await page.locator('#file').setInputFiles({ name: 'recess.scad', mimeType: 'text/plain', buffer: Buffer.from(
+    'difference() { cube(10); translate([3,3,8]) cube([4,4,3]); }',
+  ) });
+  await expect(page.getByRole('status')).toContainText('triangles', { timeout: 60_000 });
+  const status = await page.getByRole('status').innerText();
+  const solid = await page.locator('canvas').screenshot({ path: 'test-results/solid-before.png' });
+  const noShadows = page.getByRole('button', { name: 'No shadows', exact: true });
+  await expect(noShadows).toHaveAttribute('aria-pressed', 'false');
+  await noShadows.click();
+  await expect(noShadows).toHaveAttribute('aria-pressed', 'true');
+  const unshadowed = await page.locator('canvas').screenshot();
+  expect(unshadowed.equals(solid)).toBe(false);
+  await page.getByRole('combobox', { name: 'Render mode', exact: true }).selectOption('wireframe');
+  const wireframe = await page.locator('canvas').screenshot();
+  expect(wireframe.equals(unshadowed)).toBe(false);
+  // Edges must not draw filled faces or stale normal buffers over the wireframe.
+  await setViewToggle(page, 'Show edges', false);
+  await expectSamePreview(page, wireframe, await page.locator('canvas').screenshot());
+  await setViewToggle(page, 'Show edges', true);
+  await page.getByRole('combobox', { name: 'Render mode', exact: true }).selectOption('shaded');
+  await expectSamePreview(page, unshadowed, await page.locator('canvas').screenshot());
+  await noShadows.click();
+  await expectSamePreview(page, solid, await page.locator('canvas').screenshot());
+  await expect(page.getByRole('status')).toHaveText(status);
+  expect(errors).toEqual([]);
+});
+
+test('body and cut-face preview colors update independently, persist across renders, and preserve export colors', async ({ page }) => {
+  await openViewer(page);
+  const source = 'difference() { cube(10); translate([3,3,8]) cube([4,4,3]); }';
+  const load = async (source: string) => {
+    await page.locator('#file').setInputFiles({ name: 'colors.scad', mimeType: 'text/plain', buffer: Buffer.from(source) });
+    await expect(page.getByRole('status')).toContainText('triangles', { timeout: 60_000 });
+  };
+  await load(source);
+  const status = await page.getByRole('status').innerText();
+  const initial = await page.locator('canvas').screenshot();
+  await page.getByLabel('Body', { exact: true }).fill('#3366ff');
+  const body = await page.locator('canvas').screenshot();
+  expect(body.equals(initial)).toBe(false);
+  await page.getByLabel('Cut faces', { exact: true }).fill('#ff33cc');
+  const both = await page.locator('canvas').screenshot({ path: 'test-results/colors-before.png' });
+  expect(both.equals(body)).toBe(false);
+  await expect(page.getByRole('status')).toHaveText(status);
+  await load(source);
+  await expectSamePreview(page, both, await page.locator('canvas').screenshot());
+
+  const pending = page.waitForEvent('download');
+  await exportFile(page, 'Export 3MF');
+  const stream = await (await pending).createReadStream();
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream!) chunks.push(chunk);
+  const xml = strFromU8(unzipSync(Buffer.concat(chunks))['3D/3dmodel.model']);
+  expect(xml).toContain('#F9D72CFF');
+  expect(xml).toContain('#9DCB51FF');
+  expect(xml).not.toContain('#3366FFFF');
+  expect(xml).not.toContain('#FF33CCFF');
+
+  await page.getByRole('tab', { name: 'View', exact: true }).click();
+  await page.getByRole('button', { name: 'Reset colors', exact: true }).click();
+  await expectSamePreview(page, initial, await page.locator('canvas').screenshot());
+  await expect(page.getByLabel('Body', { exact: true })).toHaveValue('#f9d72c');
+  await expect(page.getByLabel('Cut faces', { exact: true })).toHaveValue('#9dcb51');
+
+  await load('color("red") cube(10);');
+  const explicit = await page.locator('canvas').screenshot();
+  await page.getByLabel('Body', { exact: true }).fill('#3366ff');
+  await page.getByLabel('Cut faces', { exact: true }).fill('#ff33cc');
+  await expectSamePreview(page, explicit, await page.locator('canvas').screenshot());
+});
+
+test('shaded wireframe keeps filled faces with visible triangle lines and restores clean shading', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await openViewer(page);
+  await setViewToggle(page, 'Show edges', false);
+  await setViewToggle(page, 'Surface grain', false);
+  const load = async () => {
+    await page.locator('#file').setInputFiles({ name: 'cube.scad', mimeType: 'text/plain', buffer: Buffer.from('cube(10);') });
+    await expect(page.getByRole('status')).toContainText('12 triangles', { timeout: 60_000 });
+  };
+  await load();
+  const shaded = await page.locator('canvas').screenshot();
+  const mode = page.getByRole('combobox', { name: 'Render mode', exact: true });
+  await mode.selectOption('shaded-wireframe');
+  const combined = await page.locator('canvas').screenshot();
+  expect(combined.equals(shaded)).toBe(false);
+  await mode.selectOption('wireframe');
+  expect((await page.locator('canvas').screenshot()).equals(combined)).toBe(false);
+  await mode.selectOption('shaded-wireframe');
+  await expectSamePreview(page, combined, await page.locator('canvas').screenshot());
+  await load();
+  await expectSamePreview(page, combined, await page.locator('canvas').screenshot());
+  await page.screenshot({ path: 'test-results/shaded-wireframe.png' });
+  await mode.selectOption('shaded');
+  await expectSamePreview(page, shaded, await page.locator('canvas').screenshot());
+  await page.setViewportSize({ width: 320, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: 'test-results/view-mobile.png' });
   expect(errors).toEqual([]);
 });
 
