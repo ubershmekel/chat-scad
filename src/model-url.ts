@@ -1,7 +1,21 @@
 import { findParameters, replaceParameter } from './scad-params.js';
 import type { ScadParameter } from './scad-params.js';
+import { MAX_SOURCE_BYTES } from './shared.js';
 
 const prefix = 'param.';
+
+export type UrlModel = { open: string; source: string } | { fragment: true; source: string };
+
+/** Decode the entire fragment value, preserving literal +, & and = characters. */
+export function sourceFromHash(hash: string): string | undefined {
+  if (!hash.startsWith('#source=')) return;
+  let source: string;
+  try { source = decodeURIComponent(hash.slice('#source='.length)); }
+  catch { throw new Error('Invalid source link. Encode SCAD text with encodeURIComponent.'); }
+  if (!source.trim()) throw new Error('The source link contains no OpenSCAD source.');
+  if (new TextEncoder().encode(source).length > MAX_SOURCE_BYTES) throw new Error('Source exceeds the 2 MiB limit.');
+  return source;
+}
 
 function parameterValue(parameter: ScadParameter): string {
   return String(parameter.value);
@@ -58,14 +72,22 @@ function parameterChanges(original: string, source: string): Map<string, string>
   return reconstructed === source ? changes : undefined;
 }
 
-/** Keep unrelated query values and the fragment, but never advertise unreproducible source. */
-export function syncModelUrl(url: URL, model: { open: string; source: string } | undefined, source: string): URL {
+/** Keep unrelated URL values; fragment models can also share arbitrary source edits. */
+export function syncModelUrl(url: URL, model: UrlModel | undefined, source: string): URL {
   const result = new URL(url);
   for (const key of new Set(result.searchParams.keys())) {
     if (key === 'open' || key.startsWith(prefix)) result.searchParams.delete(key);
   }
   const changes = model && parameterChanges(model.source, source);
-  if (changes) {
+  if (result.hash.startsWith('#source=')) result.hash = '';
+  if (model && 'fragment' in model) {
+    result.hash = 'source=' + encodeURIComponent(changes ? model.source : source);
+    if (changes) {
+      for (const [name, value] of [...changes].sort(([a], [b]) => a.localeCompare(b))) result.searchParams.set(prefix + name, value);
+    }
+    return result;
+  }
+  if (model && 'open' in model && changes) {
     result.searchParams.set('open', model.open);
     for (const [name, value] of [...changes].sort(([a], [b]) => a.localeCompare(b))) result.searchParams.set(prefix + name, value);
   }

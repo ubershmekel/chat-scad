@@ -11,7 +11,8 @@ import { applyModuleVisibility, findModules } from './scad-modules.js';
 import type { ScadModule } from './scad-modules.js';
 import { ParamsPanel } from './params-panel.js';
 import { findParameters, resetParameters } from './scad-params.js';
-import { applyUrlParameters, syncModelUrl } from './model-url.js';
+import { applyUrlParameters, sourceFromHash, syncModelUrl } from './model-url.js';
+import type { UrlModel } from './model-url.js';
 import { objectMeshes } from './export-parts.js';
 import { export3mfObjects } from './export-3mf.js';
 
@@ -72,7 +73,7 @@ const hiddenModules = new Set<number>();
 let outlineSource = '';
 let fetchController: AbortController | undefined;
 const embedded = new URLSearchParams(location.search).has('embedded');
-let urlModel: { open: string; source: string } | undefined;
+let urlModel: UrlModel | undefined;
 let urlSource = '';
 const shareHint = document.createElement('p');
 shareHint.className = 'panel-hint';
@@ -84,8 +85,9 @@ function updateModelUrl() {
   const url = syncModelUrl(new URL(location.href), urlModel, sourceEditor.value);
   if (url.href !== location.href) history.replaceState(history.state, '', url);
   shareHint.hidden = !sourceEditor.value;
-  shareHint.textContent = url.searchParams.has('open')
-    ? 'Copy the address bar URL to share these parameter values.'
+  shareHint.textContent = url.hash.startsWith('#source=')
+    ? 'Copy the address bar URL to share this source and its parameter values.'
+    : url.searchParams.has('open') ? 'Copy the address bar URL to share these parameter values.'
     : 'Open a sample or a model URL to share parameter values in the address bar. Download .scad to share local source edits.';
 }
 const channel = location.hash.slice(1);
@@ -545,7 +547,7 @@ function refreshModules(preserveVisibility = false) {
   }
 }
 
-function loadSource(source: string, fileName: string, model?: { open: string; source: string }) {
+function loadSource(source: string, fileName: string, model?: UrlModel) {
   if ($('#sample').getAttribute('aria-selected') === 'true') selectTab('view');
   sourceEditor.value = source;
   originalSource = model?.source ?? source;
@@ -556,7 +558,9 @@ function loadSource(source: string, fileName: string, model?: { open: string; so
   if (!model) updateModelUrl();
   else {
     shareHint.hidden = false;
-    shareHint.textContent = 'Copy the address bar URL to share these parameter values.';
+    shareHint.textContent = 'fragment' in model
+      ? 'Copy the address bar URL to share this source and its parameter values.'
+      : 'Copy the address bar URL to share these parameter values.';
   }
   name = safeName(fileName);
   $('#filename').textContent = name;
@@ -840,8 +844,25 @@ try { initializeScene(); }
 catch (error) { showError(`3D graphics are unavailable: ${error instanceof Error ? error.message : error}`); }
 if (embedded) send({ type: 'ready' });
 else {
-  const open = new URLSearchParams(location.search).get('open');
-  if (open) void openUrl(open);
+  const openLink = () => {
+    try {
+      const source = sourceFromHash(location.hash);
+      if (source !== undefined) {
+        loadSource(applyUrlParameters(source, new URLSearchParams(location.search)), 'model.scad', { fragment: true, source });
+      } else {
+        const open = new URLSearchParams(location.search).get('open');
+        if (open) void openUrl(open);
+      }
+    } catch (error) {
+      ++loadRevision;
+      fetchController?.abort();
+      stopWorker(); clearModel();
+      status.textContent = 'Could not open source link.';
+      showError(error);
+    }
+  };
+  openLink();
+  window.addEventListener('hashchange', openLink);
 }
 window.addEventListener('pageshow', event => {
   if (!event.persisted) return;

@@ -1,12 +1,44 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { applyUrlParameters, syncModelUrl } from '../src/model-url.js';
+import { applyUrlParameters, sourceFromHash, syncModelUrl } from '../src/model-url.js';
+import { MAX_SOURCE_BYTES } from '../src/shared.js';
 import { findParameters } from '../src/scad-params.js';
 
 const source = 'width = 10; // keep\nlabel = "old"; enabled = true; coords = [0,0,0];\ncube(width);';
 const model = { open: './test.scad', source };
 const url = new URL('https://example.com/chat-scad/?open=./test.scad&theme=dark#view');
+
+test('source fragments decode once and preserve Unicode, newlines and URL punctuation', () => {
+  const source = 'label = "☺ + & # = %20";\n// comment\ncube(1+2);';
+  assert.equal(sourceFromHash('#source=' + encodeURIComponent(source)), source);
+  assert.equal(sourceFromHash('#source=cube(1+2);'), 'cube(1+2);');
+  assert.equal(sourceFromHash('#view'), undefined);
+  assert.equal(sourceFromHash(''), undefined);
+  for (const hash of ['#source=%E0%A4', '#source=%']) assert.throws(() => sourceFromHash(hash), /Invalid source link/);
+  assert.throws(() => sourceFromHash('#source=%20%0A'), /no OpenSCAD source/);
+  assert.equal(sourceFromHash('#source=' + 'a'.repeat(MAX_SOURCE_BYTES))?.length, MAX_SOURCE_BYTES);
+  assert.throws(() => sourceFromHash('#source=' + encodeURIComponent('é'.repeat(MAX_SOURCE_BYTES / 2 + 1))), /2 MiB/);
+});
+
+test('fragment models share parameters, reset defaults, and retain arbitrary source edits', () => {
+  const model = { fragment: true as const, source };
+  const edited = source.replace('width = 10', 'width = 20');
+  const shared = syncModelUrl(url, model, edited);
+  assert.equal(shared.searchParams.has('open'), false);
+  assert.equal(shared.searchParams.get('theme'), 'dark');
+  assert.equal(shared.searchParams.get('param.width'), '20');
+  assert.equal(applyUrlParameters(sourceFromHash(shared.hash)!, shared.searchParams), edited);
+  const reset = syncModelUrl(shared, model, source);
+  assert.deepEqual([...reset.searchParams], [['theme', 'dark']]);
+  assert.equal(sourceFromHash(reset.hash), source);
+  const changed = source + '\nsphere(5);';
+  const rewritten = syncModelUrl(shared, model, changed);
+  assert.equal(sourceFromHash(rewritten.hash), changed);
+  assert.equal(rewritten.searchParams.has('param.width'), false);
+  assert.equal(syncModelUrl(shared, undefined, source).hash, '');
+  assert.equal(syncModelUrl(shared, { open: './other.scad', source }, source).hash, '');
+});
 
 test('URL overrides preserve source structure and escape strings as SCAD literals', () => {
   const query = new URLSearchParams({ 'param.width': '12.5', 'param.label': '"; cube(999); // ☺ & + #',
