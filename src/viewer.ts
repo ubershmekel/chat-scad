@@ -129,7 +129,7 @@ let grainTexture: THREE.DataTexture | undefined;
 const grainToggle = $<HTMLInputElement>('#grain');
 const edgesToggle = $<HTMLInputElement>('#edges');
 const renderMode = $<HTMLSelectElement>('#render-mode');
-const noShadowsButton = $<HTMLButtonElement>('#no-shadows');
+const shadowsToggle = $<HTMLInputElement>('#shadows');
 const bodyColor = $<HTMLInputElement>('#body-color');
 const cutColor = $<HTMLInputElement>('#cut-color');
 const defaultBodyColor = new THREE.Color(bodyColor.defaultValue);
@@ -180,7 +180,7 @@ edgesToggle.onchange = applyEdges;
 function applyAppearance() {
   const wireframe = renderMode.value === 'wireframe';
   const shadedWireframe = renderMode.value === 'shaded-wireframe';
-  const noShadows = noShadowsButton.getAttribute('aria-pressed') === 'true';
+  const noShadows = !shadowsToggle.checked;
   const shadows = !noShadows && !wireframe;
   if (mesh) {
     mesh.material.wireframe = wireframe;
@@ -208,10 +208,7 @@ function applyAppearance() {
   applyEdges();
 }
 renderMode.onchange = applyAppearance;
-noShadowsButton.onclick = () => {
-  noShadowsButton.setAttribute('aria-pressed', String(noShadowsButton.getAttribute('aria-pressed') !== 'true'));
-  applyAppearance();
-};
+shadowsToggle.onchange = applyAppearance;
 function applyPreviewColors() {
   if (!mesh || !originalColors) return;
   const sourceColors = originalColors;
@@ -235,6 +232,8 @@ $('#reset-colors').onclick = () => {
   cutColor.value = cutColor.defaultValue;
   applyPreviewColors();
 };
+// Respect a reduced-motion preference by starting with both animations off.
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) animateLights.checked = rotateModel.checked = false;
 animateLights.onchange = () => { needsRender = true; };
 rotateModel.onchange = () => { needsRender = true; };
 

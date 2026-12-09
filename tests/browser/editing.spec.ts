@@ -38,9 +38,10 @@ test('bottom tabs keep the canvas unobscured and support keyboard navigation', a
   await expect(page.getByRole('tabpanel', { name: 'Source', exact: true })).toBeVisible();
   await expect(page.locator('#source-panel #log-panel')).toBeAttached();
   await page.keyboard.press('End');
-  await expect(page.getByRole('tabpanel', { name: 'Export', exact: true }).getByRole('button')).toHaveText([
+  await expect(page.getByRole('tabpanel', { name: 'Export', exact: true }).locator('.export-options').getByRole('button')).toHaveText([
     'Export STLGeometry for 3D printing', 'Export 3MFGeometry with face colors',
-    'Export 3MF multi-objectVisible layout as separate objects', 'Download .scadEditable source with visibility choices',
+    'Export 3MF multi-objectSelected solids as separate objects', 'Download .scadEditable source with module choices',
+    'Copy compact linkShare source without uploading a file',
   ]);
   await page.keyboard.press('Home');
   await expect(page.getByRole('tab', { name: 'Sample', exact: true })).toBeFocused();
@@ -180,4 +181,15 @@ test('a slow URL response cannot overwrite a newer local file', async ({ page })
   await page.locator('#file').setInputFiles({ name: 'new.scad', mimeType: 'text/plain', buffer: Buffer.from('cube(1);') });
   await expect(page.getByRole('status')).toContainText('12 triangles', { timeout: 60_000 });
   await expect(page.locator('#filename')).toHaveText('new.scad');
+});
+
+test.describe('with reduced motion', () => {
+  test.use({ reducedMotion: 'reduce' });
+  test('auto rotation starts off', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('tab', { name: 'View', exact: true }).click();
+    const view = page.getByRole('tabpanel', { name: 'View', exact: true });
+    await expect(view.getByRole('checkbox', { name: 'Auto rotate model', exact: true })).not.toBeChecked();
+    await expect(view.getByRole('checkbox', { name: 'Auto rotate lights', exact: true })).not.toBeChecked();
+  });
 });

@@ -31,16 +31,16 @@
     <header>
       <div class="brand">
         <a class="brand-home" href="./" aria-label="Home"><img class="brand-logo" src="./logo.svg" alt="" width="36" height="28"></a>
-        <strong>OpenSCAD preview</strong>
-        <a class="source-link" href="https://github.com/ubershmekel/chat-scad">(source on github)</a>
+        <h1>OpenSCAD preview</h1>
+        <a class="source-link" href="https://github.com/ubershmekel/chat-scad">Source on GitHub</a>
         <span id="filename">No file selected</span>
       </div>
       <nav aria-label="Viewer controls">
-        <button id="open-file" type="button">Open .scad</button>
+        <button id="open-file" class="primary" type="button">Open .scad</button>
         <input id="file" type="file" accept=".scad" aria-label="Open SCAD file" hidden>
       </nav>
     </header>
-    <div id="viewport" aria-label="3D model; drag to rotate, right-drag to pan, scroll to zoom" aria-busy="false">
+    <div id="viewport" role="img" aria-label="3D model preview. Drag to rotate, right-drag to pan, scroll to zoom." aria-busy="false">
       <div id="compile-indicator" aria-hidden="true" hidden><span class="spinner"></span><span>Compiling…</span></div>
       <div id="drop-overlay" aria-hidden="true" hidden>Drop a .scad file to preview</div>
     </div>
@@ -55,6 +55,7 @@
       </div>
       <div class="panel-content">
         <section id="view-panel" role="tabpanel" aria-labelledby="view" tabindex="0" hidden>
+          <h2>View settings</h2>
           <div class="view-toggles">
             <button id="fit" type="button" disabled>Zoom to fit</button>
             <fieldset class="view-settings"><legend>Animation</legend>
@@ -69,7 +70,7 @@
               </select></label>
               <label><input id="edges" type="checkbox" checked> Show edges</label>
               <label><input id="grain" type="checkbox" checked> Surface grain</label>
-              <button id="no-shadows" type="button" aria-pressed="false">No shadows</button>
+              <label><input id="shadows" type="checkbox" checked> Show shadows</label>
             </fieldset>
             <fieldset class="view-settings"><legend>Preview colors</legend>
               <label><input id="body-color" type="color" value="#f9d72c"> Body</label>
@@ -115,11 +116,11 @@
         <section id="export-panel" role="tabpanel" aria-labelledby="export-tab" tabindex="0" hidden>
           <h2>Export model</h2>
           <div class="export-options">
-            <button id="export" type="button" aria-label="Export STL" disabled>Export STL<span>Geometry for 3D printing</span></button>
-            <button id="export-3mf" type="button" aria-label="Export 3MF" disabled>Export 3MF<span>Geometry with face colors</span></button>
-            <button id="export-parts-3mf" type="button" aria-label="Export 3MF multi-object" disabled hidden>Export 3MF multi-object<span>Selected solids as separate objects</span></button>
-            <button id="save-source" type="button" aria-label="Download .scad" disabled>Download .scad<span>Editable source with module choices</span></button>
-            <button id="copy-compact-link" type="button" aria-label="Copy compact link" disabled>Copy compact link<span>Share source without uploading a file</span></button>
+            <button id="export" type="button" aria-label="Export STL" aria-describedby="export-stl-hint" disabled>Export STL<span id="export-stl-hint">Geometry for 3D printing</span></button>
+            <button id="export-3mf" type="button" aria-label="Export 3MF" aria-describedby="export-3mf-hint" disabled>Export 3MF<span id="export-3mf-hint">Geometry with face colors</span></button>
+            <button id="export-parts-3mf" type="button" aria-label="Export 3MF multi-object" aria-describedby="export-parts-3mf-hint" disabled hidden>Export 3MF multi-object<span id="export-parts-3mf-hint">Selected solids as separate objects</span></button>
+            <button id="save-source" type="button" aria-label="Download .scad" aria-describedby="save-source-hint" disabled>Download .scad<span id="save-source-hint">Editable source with module choices</span></button>
+            <button id="copy-compact-link" type="button" aria-label="Copy compact link" aria-describedby="copy-compact-link-hint" disabled>Copy compact link<span id="copy-compact-link-hint">Share source without uploading a file</span></button>
           </div>
           <p id="compact-link-status" class="panel-hint" aria-live="polite"></p>
           <textarea id="compact-link" aria-label="Compact model link" readonly rows="3" hidden></textarea>
@@ -129,7 +130,7 @@
             <div class="editor-actions"><button id="select-all-exports" type="button">Select all objects</button><button id="select-no-exports" type="button">Select no objects</button></div>
             <p id="export-selection-status" class="panel-hint" aria-live="polite"></p>
             <div id="export-parts-list"></div>
-            <p id="parts-export-status" aria-live="polite"></p>
+            <p id="parts-export-status" class="panel-hint" aria-live="polite"></p>
           </section>
         </section>
       </div>

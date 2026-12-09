@@ -275,7 +275,7 @@ test('half-millimeter bottom recesses are darker than an otherwise identical fla
   expect(errors).toEqual([]);
 });
 
-test('wireframe and no shadows update immediately and restore solid shading', async ({ page }) => {
+test('wireframe and shadow toggles update immediately and restore solid shading', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => {
@@ -288,10 +288,10 @@ test('wireframe and no shadows update immediately and restore solid shading', as
   await expect(page.getByRole('status')).toContainText('triangles', { timeout: 60_000 });
   const status = await page.getByRole('status').innerText();
   const solid = await page.locator('canvas').screenshot({ path: 'test-results/solid-before.png' });
-  const noShadows = page.getByRole('button', { name: 'No shadows', exact: true });
-  await expect(noShadows).toHaveAttribute('aria-pressed', 'false');
-  await noShadows.click();
-  await expect(noShadows).toHaveAttribute('aria-pressed', 'true');
+  const shadows = page.getByRole('checkbox', { name: 'Show shadows', exact: true });
+  await expect(shadows).toBeChecked();
+  await shadows.uncheck();
+  await expect(shadows).not.toBeChecked();
   const unshadowed = await page.locator('canvas').screenshot();
   expect(unshadowed.equals(solid)).toBe(false);
   await page.getByRole('combobox', { name: 'Render mode', exact: true }).selectOption('wireframe');
@@ -303,7 +303,7 @@ test('wireframe and no shadows update immediately and restore solid shading', as
   await setViewToggle(page, 'Show edges', true);
   await page.getByRole('combobox', { name: 'Render mode', exact: true }).selectOption('shaded');
   await expectSamePreview(page, unshadowed, await page.locator('canvas').screenshot());
-  await noShadows.click();
+  await shadows.check();
   await expectSamePreview(page, solid, await page.locator('canvas').screenshot());
   await expect(page.getByRole('status')).toHaveText(status);
   expect(errors).toEqual([]);
