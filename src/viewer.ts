@@ -10,6 +10,7 @@ import type { CompileResult } from './shared.js';
 import { applyModuleVisibility, findModules } from './scad-modules.js';
 import type { ScadModule } from './scad-modules.js';
 import { ParamsPanel } from './params-panel.js';
+import { applyUrlParameters, syncModelUrl } from './model-url.js';
 
 declare const BUILD_VERSION: string;
 
@@ -27,6 +28,7 @@ const saveSourceButton = $<HTMLButtonElement>('#save-source');
 const rotateModel = $<HTMLInputElement>('#rotate-model');
 const paramsPanel = new ParamsPanel($('#params'), source => {
   sourceEditor.value = source;
+  updateModelUrl();
   refreshModules(true);
   renderSource();
 });
@@ -61,6 +63,22 @@ const hiddenModules = new Set<number>();
 let outlineSource = '';
 let fetchController: AbortController | undefined;
 const embedded = new URLSearchParams(location.search).has('embedded');
+let urlModel: { open: string; source: string } | undefined;
+let urlSource = '';
+const shareHint = document.createElement('p');
+shareHint.className = 'panel-hint';
+shareHint.hidden = true;
+$('#params').before(shareHint);
+function updateModelUrl() {
+  if (embedded) return;
+  urlSource = sourceEditor.value;
+  const url = syncModelUrl(new URL(location.href), urlModel, sourceEditor.value);
+  if (url.href !== location.href) history.replaceState(history.state, '', url);
+  shareHint.hidden = !sourceEditor.value;
+  shareHint.textContent = url.searchParams.has('open')
+    ? 'Copy the address bar URL to share these parameter values.'
+    : 'Open a sample or a model URL to share parameter values in the address bar. Download .scad to share local source edits.';
+}
 const channel = location.hash.slice(1);
 let parentOrigin: string | undefined;
 let canExport = !embedded;
@@ -409,9 +427,17 @@ function refreshModules(preserveVisibility = false) {
   }
 }
 
-function loadSource(source: string, fileName: string) {
+function loadSource(source: string, fileName: string, model?: { open: string; source: string }) {
   if ($('#sample').getAttribute('aria-selected') === 'true') selectTab('view');
   sourceEditor.value = source;
+  urlModel = model;
+  urlSource = source;
+  // Preserve the original link's spelling on load; edits use replaceState.
+  if (!model) updateModelUrl();
+  else {
+    shareHint.hidden = false;
+    shareHint.textContent = 'Copy the address bar URL to share these parameter values.';
+  }
   name = safeName(fileName);
   $('#filename').textContent = name;
   refreshModules();
@@ -422,6 +448,7 @@ function loadSource(source: string, fileName: string) {
 function renderSource() {
   ++loadRevision;
   fetchController?.abort();
+  if (sourceEditor.value !== urlSource) updateModelUrl();
   if (sourceEditor.value !== outlineSource) refreshModules();
   renderButton.disabled = !sourceEditor.value;
   $('#filename').textContent = name;
@@ -485,6 +512,7 @@ sourceEditor.oninput = () => {
   // Source offsets may have moved, so do not reuse visibility ranges after edits.
   refreshModules();
   paramsPanel.setSource(sourceEditor.value);
+  updateModelUrl();
   renderButton.disabled = !sourceEditor.value;
   updateExport();
   status.textContent = 'Source changed. Render changes to update the model.';
@@ -607,7 +635,17 @@ async function openUrl(value: string) {
     let filename = url.pathname.split('/').pop() || 'model.scad';
     try { filename = decodeURIComponent(filename); } catch { /* Keep malformed URL escapes literal. */ }
     if (!/\.scad$/i.test(filename)) filename += '.scad';
-    if (revision === loadRevision) loadSource(source, filename);
+    if (revision === loadRevision) {
+      let modified: string;
+      try { modified = applyUrlParameters(source, new URLSearchParams(location.search)); }
+      catch (error) {
+        cancelButton.hidden = true;
+        status.textContent = 'Could not apply URL parameters.';
+        showError(error);
+        return;
+      }
+      loadSource(modified, filename, { open: value, source });
+    }
   } catch (error) {
     if (revision === loadRevision) {
       cancelButton.hidden = true;

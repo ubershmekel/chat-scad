@@ -22,6 +22,10 @@ Drop a `.scad` file into the window, choose **Open .scad**, or open **Sample** t
 
 Open a URL directly with `?open=./wide_dreidel_v6.scad` or `?open=https%3A%2F%2Fexample.com%2Fmodel.scad`. Relative URLs resolve from the viewer page (including its hosting subpath). Absolute HTTP(S) URLs must return raw SCAD and allow browser CORS requests; no credentials are sent. Source downloads are limited to 2 MiB. For example: [open the dreidel in the web viewer](https://ubershmekel.github.io/chat-scad/?open=./wide_dreidel_v6.scad).
 
+Add `param.<name>=<value>` to override top-level variables, for example [a Benchy with custom text and scale](https://ubershmekel.github.io/chat-scad/?open=./benchy.scad&param.stern_text=My+Boat&param.model_scale=1.5). Strings use plain text without quotes, numbers use decimal notation, booleans use `true` or `false`, and arrays or expressions use OpenSCAD syntax. URL-encode special characters (such as `%23` for `#` and `%2B` for `+`). Unknown names and invalid values show an error.
+
+For samples and models opened by URL, edits in **Params** automatically replace the address bar values; copy that URL to share the tweaks. Returning a parameter to its original value removes its override. Only changed values are included. Parameter-only edits in **Source** also update the link; other source edits and opening local files clear the model URL. Share those models with **Download .scad** instead. Links share parameter values; module visibility choices stay local.
+
 Text uses bundled Liberation Sans, Serif, and Mono fonts, each in regular, bold, italic, and bold italic styles. They are loaded into the compiler automatically in both the hosted and local viewer; fonts installed on your computer are not available to the browser compiler. Other font names use Fontconfig fallback, which may change the lettering's appearance and dimensions. Custom fonts, external libraries, and imported files aren't supported yet.
 
 ## Run locally
