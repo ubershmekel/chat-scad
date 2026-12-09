@@ -18,6 +18,7 @@ declare const BUILD_VERSION: string;
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const viewport = $('#viewport');
+const compileIndicator = $('#compile-indicator');
 const status = $('#status');
 const errorBox = $('#error');
 const exportButton = $<HTMLButtonElement>('#export');
@@ -388,6 +389,8 @@ function stopWorker() {
   clearTimeout(timer);
   timer = undefined;
   cancelButton.hidden = true;
+  compileIndicator.hidden = true;
+  viewport.setAttribute('aria-busy', 'false');
 }
 function updateExport() {
   const busy = exportPending;
@@ -509,6 +512,8 @@ function compile(source: string) {
     const job = new Worker(new URL(`./compiler.worker.js?v=${BUILD_VERSION}`, import.meta.url), { type: 'module' });
     worker = job;
     cancelButton.hidden = false;
+    compileIndicator.hidden = false;
+    viewport.setAttribute('aria-busy', 'true');
     timer = window.setTimeout(() => {
       if (worker !== job) return;
       stopWorker();

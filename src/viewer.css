@@ -16,6 +16,10 @@ input, select, textarea { font: inherit; }
 input[type="checkbox"] { width: 16px; height: 16px; margin: 0; }
 #viewport { width: 100%; flex: 1 1 0; min-height: 200px; overflow: hidden; position: relative; }
 canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+#compile-indicator { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 1; display: flex; align-items: center; gap: 12px; padding: 14px 20px; border: 1px solid #42596e; border-radius: 10px; background: #172330; color: #bdeaff; pointer-events: none; }
+.spinner { width: 24px; height: 24px; flex-shrink: 0; border: 3px solid #42596e; border-top-color: #72cefc; border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
 #drop-overlay { position: absolute; inset: 14px; z-index: 1; display: grid; place-items: center; pointer-events: none; border: 2px dashed #72cefc; border-radius: 10px; background: #111923e8; color: #bdeaff; font-size: 18px; }
 .statusbar { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 8px 18px; font-size: 12px; border-top: 1px solid #304252; }
 #status { color: #a7d7e3; }

@@ -35,7 +35,10 @@
         <input id="file" type="file" accept=".scad" aria-label="Open SCAD file" hidden>
       </nav>
     </header>
-    <div id="viewport" aria-label="3D model; drag to rotate, right-drag to pan, scroll to zoom"><div id="drop-overlay" aria-hidden="true" hidden>Drop a .scad file to preview</div></div>
+    <div id="viewport" aria-label="3D model; drag to rotate, right-drag to pan, scroll to zoom" aria-busy="false">
+      <div id="compile-indicator" aria-hidden="true" hidden><span class="spinner"></span><span>Compiling…</span></div>
+      <div id="drop-overlay" aria-hidden="true" hidden>Drop a .scad file to preview</div>
+    </div>
     <div class="statusbar"><span id="status" role="status" aria-live="polite">Drop a .scad file here or choose Open .scad.</span><button id="cancel" type="button" hidden>Cancel</button></div>
     <section id="bottom-panel" aria-label="Model controls">
       <div role="tablist" aria-label="Model panels">
