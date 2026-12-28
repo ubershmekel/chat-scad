@@ -17,6 +17,7 @@ import type { UrlModel } from './model-url.js';
 import { objectMeshes } from './export-parts.js';
 import { portablePartSource } from './scad-parts.js';
 import { export3mf, export3mfObjects } from './export-3mf.js';
+import { createPrintPlate } from './print-plate.js';
 
 declare const BUILD_VERSION: string;
 
@@ -131,6 +132,9 @@ const grainToggle = $<HTMLInputElement>('#grain');
 const edgesToggle = $<HTMLInputElement>('#edges');
 const renderMode = $<HTMLSelectElement>('#render-mode');
 const shadowsToggle = $<HTMLInputElement>('#shadows');
+const printPlateToggle = $<HTMLInputElement>('#print-plate');
+const printPlateSize = $('#print-plate-size');
+let printPlate: ReturnType<typeof createPrintPlate> | undefined;
 const bodyColor = $<HTMLInputElement>('#body-color');
 const cutColor = $<HTMLInputElement>('#cut-color');
 const defaultBodyColor = new THREE.Color(bodyColor.defaultValue);
@@ -237,6 +241,26 @@ $('#reset-colors').onclick = () => {
 if (matchMedia('(prefers-reduced-motion: reduce)').matches) animateLights.checked = rotateModel.checked = false;
 animateLights.onchange = () => { needsRender = true; };
 rotateModel.onchange = () => { needsRender = true; };
+
+function positionPrintPlate() {
+  if (printPlate) printPlate.mesh.position.z = mesh?.geometry.boundingBox?.min.z ?? 0;
+}
+
+function updatePrintPlate() {
+  const visible = printPlateToggle.checked;
+  if (visible && !printPlate) {
+    const style = getComputedStyle(viewport);
+    printPlate = createPrintPlate(style.getPropertyValue('--print-plate-surface').trim(), style.getPropertyValue('--print-plate-edge').trim());
+    scene.add(printPlate.mesh);
+  }
+  if (printPlate) printPlate.mesh.visible = visible;
+  printPlateSize.hidden = !visible;
+  positionPrintPlate();
+  fitButton.disabled = !mesh && !visible;
+  fit();
+  needsRender = true;
+}
+printPlateToggle.onchange = updatePrintPlate;
 
 function positionLights() {
   for (const { light, direction } of sceneLights) {
@@ -354,7 +378,7 @@ function initializeScene() {
     edgePass?.uniforms.resolution.value.set(width * renderer.getPixelRatio(), height * renderer.getPixelRatio());
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    if (mesh) fit();
+    fit();
     needsRender = true;
   };
   new ResizeObserver(resize).observe(viewport);
@@ -391,8 +415,12 @@ function initializeScene() {
     threeMf = undefined;
     updateExport();
     fitButton.disabled = true;
+    printPlateToggle.disabled = true;
+    printPlateSize.hidden = true;
     showError('The graphics context was lost. Reopen the viewer to continue.');
   });
+  printPlateToggle.disabled = false;
+  updatePrintPlate();
 }
 
 function clearModel() {
@@ -411,25 +439,41 @@ function clearModel() {
   stl = undefined;
   threeMf = undefined;
   if (renderer) renderer.shadowMap.needsUpdate = true;
-  fitButton.disabled = true;
+  positionPrintPlate();
+  fitButton.disabled = printPlateToggle.disabled || !printPlate?.mesh.visible;
+  if (!fitButton.disabled) fit();
   updateExport();
   needsRender = true;
 }
 function fit() {
-  if (!mesh || !controls) return;
-  const sphere = mesh.geometry.boundingSphere!;
+  if (!controls) return;
+  const modelBounds = mesh?.geometry.boundingSphere;
+  const sphere = modelBounds?.clone() ?? new THREE.Sphere();
+  if (printPlate?.mesh.visible) {
+    const plate = printPlate.mesh;
+    const bounds = plate.geometry.boundingBox!.clone().translate(plate.position);
+    if (modelBounds) {
+      // Frame the plate while keeping the orbit and zoom target on the model.
+      const half = bounds.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+      const offset = bounds.getCenter(new THREE.Vector3()).sub(sphere.center);
+      const plateRadius = Math.hypot(half.x + Math.abs(offset.x), half.y + Math.abs(offset.y), half.z + Math.abs(offset.z));
+      sphere.radius = Math.max(sphere.radius, plateRadius);
+    } else bounds.getBoundingSphere(sphere);
+  }
+  if (sphere.isEmpty()) return;
   const vertical = THREE.MathUtils.degToRad(camera.fov / 2);
   const horizontal = Math.atan(Math.tan(vertical) * camera.aspect);
   const distance = Math.max(sphere.radius, 0.001) / Math.sin(Math.min(vertical, horizontal)) * 1.15;
   const direction = camera.position.clone().sub(controls.target).normalize();
   if (!direction.lengthSq()) direction.set(1, -1.5, 1).normalize();
-  controls.target.set(0, 0, 0);
-  camera.position.copy(direction.multiplyScalar(distance));
+  controls.target.copy(sphere.center);
+  camera.position.copy(direction.multiplyScalar(distance)).add(controls.target);
+  const inspectionRadius = modelBounds?.radius ?? sphere.radius;
   // A tiny near plane loses the depth precision needed for shallow engravings.
-  camera.near = Math.max(sphere.radius * 0.01, 0.000001);
+  camera.near = Math.max(inspectionRadius * 0.01, 0.000001);
   camera.far = distance * 50;
   camera.updateProjectionMatrix();
-  controls.minDistance = Math.max(sphere.radius * 0.05, 0.0001);
+  controls.minDistance = Math.max(inspectionRadius * 0.05, 0.0001);
   controls.maxDistance = distance * 30;
   controls.update();
   needsRender = true;
@@ -469,6 +513,7 @@ function renderMesh(data: Extract<CompileResult, { type: 'done' }>) {
   applyPreviewColors();
   applyAppearance();
   scene.add(mesh);
+  positionPrintPlate();
   fitButton.disabled = false;
   fit();
   return positions.count / 3;
@@ -1014,5 +1059,6 @@ window.addEventListener('pagehide', event => {
   fetchController?.abort();
   stopWorker(); controls?.dispose(); renderer?.setAnimationLoop(null);
   composer?.passes.forEach((pass) => pass.dispose());
+  printPlate?.dispose();
   composer?.dispose(); grainTexture?.dispose(); renderer?.dispose();
 });

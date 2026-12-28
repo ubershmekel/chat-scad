@@ -41,6 +41,7 @@
       </nav>
     </header>
     <div id="viewport" role="img" aria-label="3D model preview. Drag to rotate, right-drag to pan, scroll to zoom." aria-busy="false">
+      <span id="print-plate-size" hidden>257 × 257 mm</span>
       <div id="compile-indicator" aria-hidden="true" hidden><span class="spinner"></span><span>Compiling…</span></div>
       <div id="drop-overlay" aria-hidden="true" hidden>Drop a .scad file to preview</div>
     </div>
@@ -71,6 +72,7 @@
               <label><input id="edges" type="checkbox" checked> Show edges</label>
               <label><input id="grain" type="checkbox" checked> Surface grain</label>
               <label><input id="shadows" type="checkbox" checked> Show shadows</label>
+              <label><input id="print-plate" type="checkbox" aria-describedby="print-plate-size" disabled> Show print plate</label>
             </fieldset>
             <fieldset class="view-settings"><legend>Preview colors</legend>
               <label><input id="body-color" type="color" value="#f9d72c"> Body</label>

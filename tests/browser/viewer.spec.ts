@@ -111,6 +111,64 @@ test('standalone compiles actual WASM, fits, navigates, and exports STL', async 
   expect(errors).toEqual([]);
 });
 
+test('the print plate can be framed with or without a model and stays out of STL exports', async ({ page }) => {
+  await openViewer(page);
+  const toggle = page.getByRole('checkbox', { name: 'Show print plate', exact: true });
+  const size = page.getByText('257 × 257 mm', { exact: true });
+  const fit = page.getByRole('button', { name: 'Zoom to fit' });
+  const canvas = page.locator('canvas');
+  const previewColors = async () => page.evaluate(async bytes => {
+    const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes).buffer], { type: 'image/png' }));
+    const context = document.createElement('canvas').getContext('2d')!;
+    context.canvas.width = bitmap.width;
+    context.canvas.height = bitmap.height;
+    context.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    // Sample the rendered scene inside the viewport, away from the size badge and UI edges.
+    const x = Math.floor(context.canvas.width / 5);
+    const y = Math.floor(context.canvas.height / 5);
+    const pixels = context.getImageData(x, y, context.canvas.width - 2 * x, context.canvas.height - 2 * y).data;
+    let gold = 0, blue = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      const [r, g, b] = pixels.subarray(i, i + 3);
+      if (r > 90 && r > g && g > b && r - b > 35) gold++;
+      if (b > 110 && b > 2 * r && b > 1.5 * g) blue++;
+    }
+    return { plate: gold > 50, model: blue > 50 };
+  }, Array.from(await canvas.screenshot()));
+  await expect(toggle).not.toBeChecked();
+  await expect(size).toBeHidden();
+  await expect(fit).toBeDisabled();
+  await toggle.check();
+  await expect(size).toBeVisible();
+  await expect(fit).toBeEnabled();
+  await fit.click();
+  await expect.poll(previewColors).toEqual({ plate: true, model: false });
+
+  await page.locator('#file').setInputFiles({ name: 'plate-reference.scad', mimeType: 'text/plain', buffer: Buffer.from(
+    'translate([20,30,40]) color("blue") cube([60,35,25]);',
+  ) });
+  await expect(page.getByRole('status')).toContainText('12 triangles', { timeout: 60_000 });
+  await expect(toggle).toBeChecked();
+  await fit.click();
+  await expect.poll(previewColors).toEqual({ plate: true, model: true });
+  await canvas.screenshot({ path: 'test-results/print-plate.png' });
+  const downloadStl = async () => {
+    const pending = page.waitForEvent('download');
+    await exportFile(page, 'Export STL');
+    const stream = await (await pending).createReadStream();
+    const chunks: Buffer[] = [];
+    for await (const chunk of stream!) chunks.push(chunk);
+    return Buffer.concat(chunks);
+  };
+  const stl = await downloadStl();
+  expect(stl.readUInt32LE(80)).toBe(12);
+  await setViewToggle(page, 'Show print plate', false);
+  await expect(size).toBeHidden();
+  await expect.poll(previewColors).toEqual({ plate: false, model: true });
+  expect(await downloadStl()).toEqual(stl);
+});
+
 test('vertical rotation continues through repeated pole crossings', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
