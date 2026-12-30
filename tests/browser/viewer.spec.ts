@@ -111,7 +111,7 @@ test('standalone compiles actual WASM, fits, navigates, and exports STL', async 
   expect(errors).toEqual([]);
 });
 
-test('the print plate can be framed with or without a model and stays out of STL exports', async ({ page }) => {
+test('the print plate toggles without reframing, supports Zoom to fit, and stays out of STL exports', async ({ page }) => {
   await openViewer(page);
   const toggle = page.getByRole('checkbox', { name: 'Show print plate', exact: true });
   const size = page.getByText('257 × 257 mm', { exact: true });
@@ -134,8 +134,12 @@ test('the print plate can be framed with or without a model and stays out of STL
       if (r > 90 && r > g && g > b && r - b > 35) gold++;
       if (b > 110 && b > 2 * r && b > 1.5 * g) blue++;
     }
-    return { plate: gold > 50, model: blue > 50 };
+    return { plate: gold > 50, model: blue > 50, modelPixels: blue };
   }, Array.from(await canvas.screenshot()));
+  const expectSameModelScale = async (modelPixels: number) => {
+    // The background can change the color of antialiased pixels at the model's edge.
+    await expect.poll(async () => Math.abs((await previewColors()).modelPixels - modelPixels) / modelPixels).toBeLessThan(0.05);
+  };
   await expect(toggle).not.toBeChecked();
   await expect(size).toBeHidden();
   await expect(fit).toBeDisabled();
@@ -143,7 +147,7 @@ test('the print plate can be framed with or without a model and stays out of STL
   await expect(size).toBeVisible();
   await expect(fit).toBeEnabled();
   await fit.click();
-  await expect.poll(previewColors).toEqual({ plate: true, model: false });
+  await expect.poll(previewColors).toMatchObject({ plate: true, model: false });
 
   await page.locator('#file').setInputFiles({ name: 'plate-reference.scad', mimeType: 'text/plain', buffer: Buffer.from(
     'translate([20,30,40]) color("blue") cube([60,35,25]);',
@@ -151,7 +155,8 @@ test('the print plate can be framed with or without a model and stays out of STL
   await expect(page.getByRole('status')).toContainText('12 triangles', { timeout: 60_000 });
   await expect(toggle).toBeChecked();
   await fit.click();
-  await expect.poll(previewColors).toEqual({ plate: true, model: true });
+  await expect.poll(previewColors).toMatchObject({ plate: true, model: true });
+  const together = (await previewColors()).modelPixels;
   await canvas.screenshot({ path: 'test-results/print-plate.png' });
   const downloadStl = async () => {
     const pending = page.waitForEvent('download');
@@ -165,8 +170,17 @@ test('the print plate can be framed with or without a model and stays out of STL
   expect(stl.readUInt32LE(80)).toBe(12);
   await setViewToggle(page, 'Show print plate', false);
   await expect(size).toBeHidden();
-  await expect.poll(previewColors).toEqual({ plate: false, model: true });
+  await expect.poll(previewColors).toMatchObject({ plate: false, model: true });
+  await expectSameModelScale(together);
   expect(await downloadStl()).toEqual(stl);
+
+  await page.getByRole('tab', { name: 'View', exact: true }).click();
+  await fit.click();
+  await expect.poll(async () => (await previewColors()).modelPixels).toBeGreaterThan(together * 2);
+  const modelOnly = (await previewColors()).modelPixels;
+  await toggle.check();
+  await expect(size).toBeVisible();
+  await expectSameModelScale(modelOnly);
 });
 
 test('vertical rotation continues through repeated pole crossings', async ({ page }) => {

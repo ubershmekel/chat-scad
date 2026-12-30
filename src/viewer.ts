@@ -303,7 +303,6 @@ function updatePrintPlate() {
   printPlateSize.hidden = !visible;
   positionPrintPlate();
   fitButton.disabled = !mesh && !visible;
-  fit();
   needsRender = true;
 }
 printPlateToggle.onchange = updatePrintPlate;
@@ -491,6 +490,7 @@ function initializeScene() {
   });
   printPlateToggle.disabled = false;
   updatePrintPlate();
+  fit();
 }
 
 function clearModel() {
