@@ -367,7 +367,57 @@ test('wireframe and shadow toggles update immediately and restore solid shading'
   expect(errors).toEqual([]);
 });
 
-test('body and cut-face preview colors update independently, persist across renders, and preserve export colors', async ({ page }) => {
+test('view preferences persist across tabs and reset to defaults', async ({ page, context }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const openView = async (viewer: Page) => {
+    await viewer.goto('/');
+    await viewer.getByRole('tab', { name: 'View', exact: true }).click();
+  };
+  const toggles = [
+    { name: 'Auto rotate model', defaultChecked: false },
+    { name: 'Auto rotate lights', defaultChecked: false },
+    { name: 'Show edges', defaultChecked: true },
+    { name: 'Surface grain', defaultChecked: true },
+    { name: 'Show shadows', defaultChecked: true },
+    { name: 'Show print plate', defaultChecked: false },
+  ];
+  const colors = [
+    { name: 'Body', defaultColor: '#f9d72c', color: '#3366ff' },
+    { name: 'Cut faces', defaultColor: '#9dcb51', color: '#ff33cc' },
+    { name: 'Background', defaultColor: '#111923', color: '#204060' },
+  ];
+  await openView(page);
+  for (const { name, defaultChecked } of toggles) {
+    await page.getByRole('checkbox', { name, exact: true }).setChecked(!defaultChecked);
+  }
+  for (const { name, color } of colors) await page.getByLabel(name, { exact: true }).fill(color);
+  await page.getByRole('combobox', { name: 'Render mode' }).selectOption('wireframe');
+
+  const next = await context.newPage();
+  await next.emulateMedia({ reducedMotion: 'reduce' });
+  await openView(next);
+  for (const { name, defaultChecked } of toggles) {
+    await expect(next.getByRole('checkbox', { name, exact: true })).toBeChecked({ checked: !defaultChecked });
+  }
+  for (const { name, color } of colors) await expect(next.getByLabel(name, { exact: true })).toHaveValue(color);
+  await expect(next.getByRole('combobox', { name: 'Render mode' })).toHaveValue('wireframe');
+  await expect(next.locator('#print-plate-size')).toBeVisible();
+
+  await next.getByRole('button', { name: 'Reset view settings' }).click();
+  await expect(next.locator('#print-plate-size')).toBeHidden();
+  const expectDefaults = async () => {
+    for (const { name, defaultChecked } of toggles) {
+      await expect(next.getByRole('checkbox', { name, exact: true })).toBeChecked({ checked: defaultChecked });
+    }
+    for (const { name, defaultColor } of colors) await expect(next.getByLabel(name, { exact: true })).toHaveValue(defaultColor);
+    await expect(next.getByRole('combobox', { name: 'Render mode' })).toHaveValue('shaded');
+  };
+  await expectDefaults();
+  await openView(next);
+  await expectDefaults();
+});
+
+test('preview colors update independently, persist across renders, and preserve export colors', async ({ page }) => {
   await openViewer(page);
   const source = 'difference() { cube(10); translate([3,3,8]) cube([4,4,3]); }';
   const load = async (source: string) => {
@@ -381,11 +431,21 @@ test('body and cut-face preview colors update independently, persist across rend
   const body = await page.locator('canvas').screenshot();
   expect(body.equals(initial)).toBe(false);
   await page.getByLabel('Cut faces', { exact: true }).fill('#ff33cc');
-  const both = await page.locator('canvas').screenshot({ path: 'test-results/colors-before.png' });
-  expect(both.equals(body)).toBe(false);
+  const cut = await page.locator('canvas').screenshot();
+  expect(cut.equals(body)).toBe(false);
+  await page.getByLabel('Background', { exact: true }).fill('#204060');
+  const allColors = await page.locator('canvas').screenshot({ path: 'test-results/colors-before.png' });
+  const background = await page.evaluate(async bytes => {
+    const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes).buffer], { type: 'image/png' }));
+    const context = document.createElement('canvas').getContext('2d')!;
+    context.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    return Array.from(context.getImageData(10, 10, 1, 1).data);
+  }, Array.from(allColors));
+  expect(background).toEqual([32, 64, 96, 255]);
   await expect(page.getByRole('status')).toHaveText(status);
   await load(source);
-  await expectSamePreview(page, both, await page.locator('canvas').screenshot());
+  await expectSamePreview(page, allColors, await page.locator('canvas').screenshot());
 
   const pending = page.waitForEvent('download');
   await exportFile(page, 'Export 3MF');
@@ -403,6 +463,7 @@ test('body and cut-face preview colors update independently, persist across rend
   await expectSamePreview(page, initial, await page.locator('canvas').screenshot());
   await expect(page.getByLabel('Body', { exact: true })).toHaveValue('#f9d72c');
   await expect(page.getByLabel('Cut faces', { exact: true })).toHaveValue('#9dcb51');
+  await expect(page.getByLabel('Background', { exact: true })).toHaveValue('#111923');
 
   await load('color("red") cube(10);');
   const explicit = await page.locator('canvas').screenshot();

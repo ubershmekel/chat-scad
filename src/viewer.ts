@@ -3,7 +3,6 @@ import { TrackballControls } from 'three/addons/controls/TrackballControls.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { STLExporter } from 'three/addons/exporters/STLExporter.js';
 import { COMPILE_TIMEOUT_MS, MAX_SOURCE_BYTES, MAX_STL_BYTES, safeName } from './shared.js';
@@ -137,14 +136,58 @@ const printPlateSize = $('#print-plate-size');
 let printPlate: ReturnType<typeof createPrintPlate> | undefined;
 const bodyColor = $<HTMLInputElement>('#body-color');
 const cutColor = $<HTMLInputElement>('#cut-color');
+const backgroundColor = $<HTMLInputElement>('#background-color');
+const previewColorInputs = [bodyColor, cutColor, backgroundColor];
 const defaultBodyColor = new THREE.Color(bodyColor.defaultValue);
 const defaultCutColor = new THREE.Color(cutColor.defaultValue);
 const animateLights = $<HTMLInputElement>('#animate-lights');
+const viewSettings = $<HTMLFormElement>('#view-settings');
+const viewInputs = [rotateModel, animateLights, renderMode, edgesToggle, grainToggle, shadowsToggle, printPlateToggle, ...previewColorInputs];
 const lightOrbitAxis = new THREE.Vector3(0, 0, 1);
 let lightRotation = 0;
 let modelRotation = 0;
 let lightingRadius = 1;
 let lastFrameTime: number | undefined;
+
+function viewStorageKey(input: HTMLInputElement | HTMLSelectElement) {
+  return `chat-scad:view:${input.id}`;
+}
+
+function resetViewDefaults() {
+  viewSettings.reset();
+  // Respect reduced motion when the user hasn't set an animation preference.
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) animateLights.checked = rotateModel.checked = false;
+}
+
+function restoreViewPreferences() {
+  resetViewDefaults();
+  try {
+    for (const input of viewInputs) {
+      const saved = localStorage.getItem(viewStorageKey(input));
+      if (saved === null) continue;
+      if (input instanceof HTMLSelectElement) {
+        if (Array.from(input.options).some(option => option.value === saved)) input.value = saved;
+      } else if (input.type === 'checkbox') {
+        if (saved === 'true' || saved === 'false') input.checked = saved === 'true';
+      } else if (/^#[0-9a-f]{6}$/i.test(saved)) {
+        input.value = saved;
+      }
+    }
+  } catch { /* Storage can be unavailable in an embedded viewer or blocked by the browser. */ }
+}
+
+for (const input of viewInputs) {
+  input.addEventListener('change', () => {
+    const value = input instanceof HTMLInputElement && input.type === 'checkbox' ? String(input.checked) : input.value;
+    try { localStorage.setItem(viewStorageKey(input), value); }
+    catch { /* The controls still work for the open viewer. */ }
+  });
+}
+
+function clearViewPreferences(inputs: typeof viewInputs) {
+  try { for (const input of inputs) localStorage.removeItem(viewStorageKey(input)); }
+  catch { /* The controls still reset for the open viewer. */ }
+}
 
 function surfaceGrain(): THREE.DataTexture {
   if (grainTexture) return grainTexture;
@@ -232,13 +275,16 @@ function applyPreviewColors() {
   needsRender = true;
 }
 bodyColor.oninput = cutColor.oninput = applyPreviewColors;
+function applyBackgroundColor() {
+  viewport.style.setProperty('--preview-background', backgroundColor.value);
+}
+backgroundColor.oninput = applyBackgroundColor;
 $('#reset-colors').onclick = () => {
-  bodyColor.value = bodyColor.defaultValue;
-  cutColor.value = cutColor.defaultValue;
+  for (const input of previewColorInputs) input.value = input.defaultValue;
+  clearViewPreferences(previewColorInputs);
   applyPreviewColors();
+  applyBackgroundColor();
 };
-// Respect a reduced-motion preference by starting with both animations off.
-if (matchMedia('(prefers-reduced-motion: reduce)').matches) animateLights.checked = rotateModel.checked = false;
 animateLights.onchange = () => { needsRender = true; };
 rotateModel.onchange = () => { needsRender = true; };
 
@@ -261,6 +307,16 @@ function updatePrintPlate() {
   needsRender = true;
 }
 printPlateToggle.onchange = updatePrintPlate;
+$('#reset-view').onclick = () => {
+  const plateWasVisible = printPlateToggle.checked;
+  resetViewDefaults();
+  clearViewPreferences(viewInputs);
+  applyGrain();
+  applyAppearance();
+  applyPreviewColors();
+  applyBackgroundColor();
+  if (!printPlateToggle.disabled && plateWasVisible !== printPlateToggle.checked) updatePrintPlate();
+};
 
 function positionLights() {
   for (const { light, direction } of sceneLights) {
@@ -297,11 +353,11 @@ function send(payload: Record<string, unknown>, transfer: Transferable[] = []) {
 
 function initializeScene() {
   scene = new THREE.Scene();
-  scene.background = new THREE.Color('#111923');
   camera = new THREE.PerspectiveCamera(40, 1, 0.01, 10000);
   camera.up.set(0, 0, 1); // OpenSCAD uses Z up.
   camera.position.set(1, -1, Math.SQRT2); // 45° elevation and diagonal azimuth.
-  renderer = new THREE.WebGLRenderer({ antialias: true });
+  // The viewport supplies the background so the selected color bypasses tone mapping.
+  renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -366,7 +422,21 @@ function initializeScene() {
   edgePass.uniforms.tDepth.value = cavityShading.depthTexture;
   composer.addPass(edgePass);
   applyAppearance();
-  composer.addPass(new OutputPass());
+  // Convert the model color before multiplying it by pixel coverage for the canvas.
+  composer.addPass(new ShaderPass({
+    uniforms: { tDiffuse: { value: null } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `
+      uniform sampler2D tDiffuse;
+      varying vec2 vUv;
+      void main() {
+        vec4 color = texture2D(tDiffuse, vUv);
+        gl_FragColor = vec4(color.rgb / max(color.a, 0.0001), color.a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        gl_FragColor.rgb *= color.a;
+      }`,
+  }));
   const resize = () => {
     if (!renderer) return;
     const width = Math.max(1, viewport.clientWidth);
@@ -1021,6 +1091,8 @@ if (embedded) {
     } else if (data.type === 'error') { stopWorker(); clearModel(); status.textContent = 'Could not read file.'; showError(data.message); }
   });
 }
+restoreViewPreferences();
+applyBackgroundColor();
 try { initializeScene(); }
 catch (error) { showError(`3D graphics are unavailable: ${error instanceof Error ? error.message : error}`); }
 if (embedded) send({ type: 'ready' });

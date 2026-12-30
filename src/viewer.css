@@ -12,6 +12,7 @@
   --accent: #72cefc;
   --accent-strong: #9adcfd;
   --accent-text: #bdeaff;
+  --preview-background: var(--bg);
   --print-plate-surface: #a88c54;
   --print-plate-edge: #736853;
   --radius: 6px;
@@ -47,7 +48,7 @@ input[type="color"] { width: 36px; height: 28px; padding: 2px; border: 1px solid
 label:has(> input[type="checkbox"]) { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-#viewport { width: 100%; flex: 1 1 0; min-height: 200px; overflow: hidden; position: relative; }
+#viewport { width: 100%; flex: 1 1 0; min-height: 200px; overflow: hidden; position: relative; background: var(--preview-background); }
 canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 #print-plate-size { position: absolute; top: 12px; left: 12px; padding: 3px 8px; border-radius: var(--radius); background: var(--surface); color: var(--muted); font-size: 12px; pointer-events: none; }
 #compile-indicator { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 1; display: flex; align-items: center; gap: 12px; padding: 14px 20px; border: 1px solid var(--control-border); border-radius: 10px; background: var(--surface); color: var(--accent-text); pointer-events: none; }

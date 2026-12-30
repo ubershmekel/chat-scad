@@ -57,8 +57,9 @@
       <div class="panel-content">
         <section id="view-panel" role="tabpanel" aria-labelledby="view" tabindex="0" hidden>
           <h2>View settings</h2>
-          <div class="view-toggles">
+          <form id="view-settings" class="view-toggles">
             <button id="fit" type="button" disabled>Zoom to fit</button>
+            <button id="reset-view" type="button">Reset view settings</button>
             <fieldset class="view-settings"><legend>Animation</legend>
               <label><input id="rotate-model" type="checkbox" checked> Auto rotate model</label>
               <label><input id="animate-lights" type="checkbox" checked> Auto rotate lights</label>
@@ -77,9 +78,10 @@
             <fieldset class="view-settings"><legend>Preview colors</legend>
               <label><input id="body-color" type="color" value="#f9d72c"> Body</label>
               <label><input id="cut-color" type="color" value="#9dcb51"> Cut faces</label>
+              <label><input id="background-color" type="color" value="#111923"> Background</label>
               <button id="reset-colors" type="button">Reset colors</button>
             </fieldset>
-          </div>
+          </form>
           <p class="panel-hint">Drag to rotate freely · Right-drag to pan · Scroll to zoom. Auto rotation turns the model opposite the lights.</p>
           <p class="panel-hint">Preview colors replace the default yellow body and green cut-face colors. Other source colors and exported files keep their original colors.</p>
           <section id="rendered-objects" aria-labelledby="rendered-objects-title" hidden>
