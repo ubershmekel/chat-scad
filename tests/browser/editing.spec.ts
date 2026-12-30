@@ -39,7 +39,7 @@ test('bottom tabs keep the canvas unobscured and support keyboard navigation', a
   await expect(page.locator('#source-panel #log-panel')).toBeAttached();
   await page.keyboard.press('End');
   await expect(page.getByRole('tabpanel', { name: 'Export', exact: true }).locator('.export-options').getByRole('button')).toHaveText([
-    'Export STLGeometry for 3D printing', 'Export 3MFGeometry with face colors',
+    'Export STLGeometry for 3D printing', 'Export 3MFGeometry with color() colors',
     'Export 3MF multi-objectSelected solids as separate objects', 'Download .scadEditable source with module choices',
     'Copy compact linkShare source without uploading a file',
   ]);

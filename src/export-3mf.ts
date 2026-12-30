@@ -12,8 +12,8 @@ const hex = (linear: number) => {
 
 // Core 3MF package: shared vertex indices, millimeter units, and face materials.
 // Coordinates and colors come from the compiler, before preview transforms.
-export function export3mf(positions: Float32Array, colors: Float32Array, name = 'OpenSCAD model'): Uint8Array<ArrayBuffer> {
-  return export3mfObjects([{ positions, colors, name }]);
+export function export3mf(positions: Float32Array, colors: Float32Array, name = 'OpenSCAD model', includeColors = true): Uint8Array<ArrayBuffer> {
+  return export3mfObjects([{ positions, colors, name }], includeColors);
 }
 
 export interface ExportObject {
@@ -22,8 +22,12 @@ export interface ExportObject {
   name: string;
 }
 
-/** Each mesh has its own object and build item, even when meshes overlap. */
-export function export3mfObjects(objects: ExportObject[]): Uint8Array<ArrayBuffer> {
+/**
+ * Each mesh has its own object and build item, even when meshes overlap.
+ * Any color data makes Bambu Studio open its color-matching dialog on import,
+ * so callers omit it when the source never calls color().
+ */
+export function export3mfObjects(objects: ExportObject[], includeColors = true): Uint8Array<ArrayBuffer> {
   if (!objects.length) throw new Error('There are no objects to export.');
   const palette: string[] = [];
   const colorIds = new Map<string, number>();
@@ -48,6 +52,8 @@ export function export3mfObjects(objects: ExportObject[]): Uint8Array<ArrayBuffe
         }
         indices.push(index);
       }
+      const corners = `v1="${indices[0]}" v2="${indices[1]}" v3="${indices[2]}"`;
+      if (!includeColors) { triangles.push(`<triangle ${corners}/>`); continue; }
       const color = `#${hex(colors[face])}${hex(colors[face + 1])}${hex(colors[face + 2])}FF`;
       let material = colorIds.get(color);
       if (material == null) {
@@ -55,16 +61,16 @@ export function export3mfObjects(objects: ExportObject[]): Uint8Array<ArrayBuffe
         colorIds.set(color, material);
         palette.push(`<base name="Color ${material + 1}" displaycolor="${color}"/>`);
       }
-      triangles.push(`<triangle v1="${indices[0]}" v2="${indices[1]}" v3="${indices[2]}" pid="${materialId}" p1="${material}"/>`);
+      triangles.push(`<triangle ${corners} pid="${materialId}" p1="${material}"/>`);
     }
-    return `<object id="${objectIndex + 1}" type="model" name="${xml(name)}" pid="${materialId}" pindex="0"><mesh>
+    return `<object id="${objectIndex + 1}" type="model" name="${xml(name)}"${includeColors ? ` pid="${materialId}" pindex="0"` : ''}><mesh>
   <vertices>${vertices.join('')}</vertices><triangles>${triangles.join('')}</triangles>
   </mesh></object>`;
   });
   const model = `<?xml version="1.0" encoding="UTF-8"?>
 <model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">
 <metadata name="Application">chat-scad</metadata>
-<resources><basematerials id="${materialId}">${palette.join('')}</basematerials>
+<resources>${includeColors ? `<basematerials id="${materialId}">${palette.join('')}</basematerials>` : ''}
 ${meshes.join('')}</resources><build>${objects.map((_, index) => `<item objectid="${index + 1}"/>`).join('')}</build></model>`;
   const result = zipSync({
     '3D/3dmodel.model': strToU8(model),

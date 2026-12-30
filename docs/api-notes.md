@@ -74,7 +74,7 @@ References: [MCP Apps CSP types](https://github.com/modelcontextprotocol/ext-app
 
 In standalone mode, export uses a local Blob download. In an embedded host, the child transfers the selected file bytes back to the wrapper, which calls `app.downloadFile()` with an embedded `model/stl` or `model/3mf` resource. A sandboxed anchor download is not assumed to work. Hosts without the download capability see disabled export buttons; host cancellation/denial is displayed as an error. Host resource/message size limits may restrict large exports below the prototype's mesh limit.
 
-3MF uses the [Core package format](https://github.com/3MFConsortium/spec_core): a ZIP with a model part, content types, and a package relationship. Shared vertices are welded, units are millimeters, and compiler colors are preserved as base-material face properties. It includes no slicer-specific printer configuration or preview texture.
+3MF uses the [Core package format](https://github.com/3MFConsortium/spec_core): a ZIP with a model part, content types, and a package relationship. Shared vertices are welded, units are millimeters, and compiler colors are preserved as base-material face properties when the source contains a `color()` call outside comments and strings. Otherwise color data, including OpenSCAD's default yellow and green, is omitted so that Bambu Studio does not open its color-matching dialog on import. It includes no slicer-specific printer configuration or preview texture.
 
 ## ChatGPT plans and platforms
 

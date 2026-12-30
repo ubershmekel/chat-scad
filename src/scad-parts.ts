@@ -5,11 +5,13 @@ const MAX_PARTS = 128;
 const tokens = (source: string) => [...source.matchAll(/\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\])*"|[a-zA-Z_$][\w$]*|[^\s]/g)]
   .filter(token => !token[0].startsWith('//') && !token[0].startsWith('/*'));
 
-/** Only calls count; comments, strings, and a portable fallback definition do not. */
-export function hasPartCalls(source: string): boolean {
+/** Only calls count; comments, strings, and module definitions do not. */
+const hasCalls = (source: string, name: string) => {
   const list = tokens(source);
-  return list.some((token, index) => token[0] === 'part' && list[index + 1]?.[0] === '(' && list[index - 1]?.[0] !== 'module');
-}
+  return list.some((token, index) => token[0] === name && list[index + 1]?.[0] === '(' && list[index - 1]?.[0] !== 'module');
+};
+export const hasPartCalls = (source: string): boolean => hasCalls(source, 'part');
+export const hasColorCalls = (source: string): boolean => hasCalls(source, 'color');
 
 export function portablePartSource(source: string): string {
   return hasPartCalls(source) && !findModules(source).some(module => module.name === 'part')

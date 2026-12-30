@@ -220,7 +220,7 @@ test('invalid source clears the old export and recovers with another file', asyn
 test('exports a valid colored 3MF package with original dimensions and shared mesh edges', async ({ page }) => {
   await openViewer(page);
   await page.locator('#file').setInputFiles({ name: 'colored.scad', mimeType: 'text/plain', buffer: Buffer.from(
-    'difference() { cube(10); translate([3,3,8]) cube([4,4,3]); }',
+    'difference() { cube(10); translate([3,3,8]) cube([4,4,3]); } if (false) color("red") cube(1);',
   ) });
   await expect(page.getByRole('status')).toContainText('triangles', { timeout: 60_000 });
   const pending = page.waitForEvent('download');
@@ -251,6 +251,29 @@ test('exports a valid colored 3MF package with original dimensions and shared me
     };
   }, strFromU8(archive['3D/3dmodel.model']));
   expect(info).toEqual({ unit: 'millimeter', colors: expect.arrayContaining(['#F9D72CFF', '#9DCB51FF']), minimum: [0, 0, 0], maximum: [10, 10, 10], closed: true });
+});
+
+test('3MF omits default colors when the source never calls color()', async ({ page }) => {
+  await openViewer(page);
+  await page.locator('#file').setInputFiles({ name: 'plain.scad', mimeType: 'text/plain', buffer: Buffer.from(
+    '// color("red")\ndifference() { cube(10); translate([3,3,8]) cube([4,4,3]); } translate([20,0,0]) cube(5);',
+  ) });
+  await expect(page.getByRole('status')).toContainText('triangles', { timeout: 60_000 });
+  await page.getByRole('tab', { name: 'Export', exact: true }).click();
+  const exportXml = async (button: string) => {
+    const pending = page.waitForEvent('download');
+    await page.getByRole('button', { name: button, exact: true }).click();
+    const chunks: Buffer[] = [];
+    for await (const chunk of (await (await pending).createReadStream())!) chunks.push(chunk);
+    return strFromU8(unzipSync(Buffer.concat(chunks))['3D/3dmodel.model']);
+  };
+  const files = [await exportXml('Export 3MF'), await exportXml('Export 3MF multi-object')];
+  await page.locator('#export-parts-list input').first().uncheck();
+  files.push(await exportXml('Export 3MF'));
+  for (const xml of files) {
+    expect(xml).toContain('<triangle ');
+    expect(xml).not.toMatch(/basematerials|pid=|p1=/);
+  }
 });
 
 test('lights move slowly when enabled and freeze when disabled', async ({ page }) => {
@@ -433,7 +456,8 @@ test('view preferences persist across tabs and reset to defaults', async ({ page
 
 test('preview colors update independently, persist across renders, and preserve export colors', async ({ page }) => {
   await openViewer(page);
-  const source = 'difference() { cube(10); translate([3,3,8]) cube([4,4,3]); }';
+  // An unused color() call keeps the default colors in the 3MF.
+  const source = 'difference() { cube(10); translate([3,3,8]) cube([4,4,3]); } if (false) color("red") cube(1);';
   const load = async (source: string) => {
     await page.locator('#file').setInputFiles({ name: 'colors.scad', mimeType: 'text/plain', buffer: Buffer.from(source) });
     await expect(page.getByRole('status')).toContainText('triangles', { timeout: 60_000 });

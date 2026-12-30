@@ -29,7 +29,7 @@ const exportButton = $<HTMLButtonElement>('#export');
 const export3mfButton = $<HTMLButtonElement>('#export-3mf');
 const parts3mfButton = $<HTMLButtonElement>('#export-parts-3mf');
 const partsStatus = $('#parts-export-status');
-let compiledMesh: { positions: Float32Array; colors: Float32Array; components: Uint32Array[]; names: string[]; namedParts: boolean } | undefined;
+let compiledMesh: { positions: Float32Array; colors: Float32Array; components: Uint32Array[]; names: string[]; namedParts: boolean; hasColors: boolean } | undefined;
 let objects: Array<{ name: string; visible: boolean; included: boolean }> = [];
 const fitButton = $<HTMLButtonElement>('#fit');
 const cancelButton = $<HTMLButtonElement>('#cancel');
@@ -814,7 +814,7 @@ function compile(source: string) {
       if (data.type === 'error') { status.textContent = 'Compilation failed.'; showError(data.message); return; }
       try {
         const triangles = renderMesh(data);
-        compiledMesh = { positions: new Float32Array(data.positions), colors: new Float32Array(data.colors), components: data.components.map(buffer => new Uint32Array(buffer)), names: data.names, namedParts: data.namedParts };
+        compiledMesh = { positions: new Float32Array(data.positions), colors: new Float32Array(data.colors), components: data.components.map(buffer => new Uint32Array(buffer)), names: data.names, namedParts: data.namedParts, hasColors: data.hasColors };
         refreshObjects();
         stl = data.stl;
         threeMf = data.threeMf;
@@ -914,8 +914,8 @@ function exportModel(format: 'stl' | '3mf') {
       for (const component of selected) { faces.set(component, offset); offset += component.length; }
       const selectedMesh = objectMeshes(positions, colors, [faces], [name])[0];
       if (format === '3mf') bytes = (compiledMesh.namedParts
-        ? export3mfObjects(objectMeshes(positions, colors, selected, objects.filter(object => object.included).map(object => object.name)))
-        : export3mf(selectedMesh.positions, selectedMesh.colors)).buffer;
+        ? export3mfObjects(objectMeshes(positions, colors, selected, objects.filter(object => object.included).map(object => object.name)), compiledMesh.hasColors)
+        : export3mf(selectedMesh.positions, selectedMesh.colors, undefined, compiledMesh.hasColors)).buffer;
       else {
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.BufferAttribute(selectedMesh.positions, 3));
@@ -947,7 +947,7 @@ function exportObjects() {
     const { positions, colors, components } = compiledMesh;
     const selected = components.filter((_, index) => objects[index].included);
     const names = objects.filter(object => object.included).map(object => object.name);
-    const bytes = export3mfObjects(objectMeshes(positions, colors, selected, names)).buffer;
+    const bytes = export3mfObjects(objectMeshes(positions, colors, selected, names), compiledMesh.hasColors).buffer;
     if (bytes.byteLength > MAX_STL_BYTES) throw new Error('Object export exceeds the 64 MiB limit.');
     const filename = name.replace(/\.scad$/i, '') + '-multi-object.3mf';
     const mimeType = 'model/3mf';

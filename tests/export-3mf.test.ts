@@ -23,6 +23,15 @@ test('3MF welds shared vertices, retains coordinates/colors, and links its model
   geometry.dispose();
 });
 
+test('3MF without colors keeps geometry and names but has no material references', () => {
+  const positions = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);
+  const part = { positions, colors: new Float32Array(9) };
+  const model = strFromU8(unzipSync(export3mfObjects([{ ...part, name: 'a' }, { ...part, name: 'b' }], false))['3D/3dmodel.model']);
+  assert.doesNotMatch(model, /basematerials|displaycolor|pid=|pindex=|p1=/);
+  assert.match(model, /<object id="2" type="model" name="b"><mesh>/);
+  assert.equal((model.match(/<triangle v1="0" v2="1" v3="2"\/>/g) ?? []).length, 2);
+});
+
 test('3MF rejects invalid geometry instead of emitting a corrupt package', () => {
   assert.throws(() => export3mf(new Float32Array(), new Float32Array()));
   assert.throws(() => export3mf(new Float32Array(9), new Float32Array(6)));

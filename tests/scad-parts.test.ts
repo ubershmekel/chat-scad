@@ -1,12 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { hasPartCalls, PART_FALLBACK, portablePartSource, preparePartDiscovery, splitPartCsg } from '../src/scad-parts.js';
+import { hasColorCalls, hasPartCalls, PART_FALLBACK, portablePartSource, preparePartDiscovery, splitPartCsg } from '../src/scad-parts.js';
 
 test('part detection ignores comments, strings, layout variables, and fallback definitions', () => {
   for (const source of ['// part("x") cube(1);', 's="part(\\"x\\")";', 'part="plate"; cube(1);', PART_FALLBACK]) {
     assert.equal(hasPartCalls(source), false);
   }
   assert.equal(hasPartCalls('module piece() { part(str("leg", 1)) cube(1); } piece();'), true);
+});
+
+test('color detection ignores comments, strings, and variables', () => {
+  for (const source of ['cube(1);', '// color("red") cube(1);', '/* color("red") */ cube(1);', 's="color(1)";', 'color="red"; cube(1);']) {
+    assert.equal(hasColorCalls(source), false);
+  }
+  assert.equal(hasColorCalls('module piece() { color ("red") cube(1); } piece();'), true);
 });
 
 test('portable downloads include one fallback and preserve ordinary sources exactly', () => {

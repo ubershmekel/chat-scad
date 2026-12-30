@@ -4,7 +4,7 @@ import { BufferAttribute, BufferGeometry, Mesh } from 'three';
 import { STLExporter } from 'three/addons/exporters/STLExporter.js';
 import { export3mf, export3mfObjects } from './export-3mf.js';
 import { findSolidComponents, objectMeshes } from './export-parts.js';
-import { hasPartCalls, portablePartSource, preparePartDiscovery, splitPartCsg } from './scad-parts.js';
+import { hasColorCalls, hasPartCalls, portablePartSource, preparePartDiscovery, splitPartCsg } from './scad-parts.js';
 import type { PartProgram } from './scad-parts.js';
 import { loadUpstreamCompiler } from './upstream-compiler.js';
 import { installCompilerFonts, loadCompilerFonts } from './compiler-fonts.js';
@@ -98,10 +98,11 @@ worker.onmessage = async ({ data }) => {
     const model = new Mesh(geometry);
     const output = new STLExporter().parse(model, { binary: true });
     const stl = output.buffer as ArrayBuffer;
-    const threeMf = (namedParts ? export3mfObjects(objectMeshes(positions, colors, components.map(buffer => new Uint32Array(buffer)), names)) : export3mf(positions, colors)).buffer;
+    const hasColors = hasColorCalls(data.source);
+    const threeMf = (namedParts ? export3mfObjects(objectMeshes(positions, colors, components.map(buffer => new Uint32Array(buffer)), names), hasColors) : export3mf(positions, colors, undefined, hasColors)).buffer;
     geometry.dispose();
     if (!Array.isArray(model.material)) model.material.dispose();
-    worker.postMessage({ type: 'done', stl, threeMf, positions: positions.buffer, colors: colors.buffer, components, names, namedParts, log: logs.join('\n') }, [stl, threeMf, positions.buffer, colors.buffer, ...components]);
+    worker.postMessage({ type: 'done', stl, threeMf, positions: positions.buffer, colors: colors.buffer, components, names, namedParts, hasColors, log: logs.join('\n') }, [stl, threeMf, positions.buffer, colors.buffer, ...components]);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     worker.postMessage({ type: 'error', message: [message, ...logs].join('\n') });
