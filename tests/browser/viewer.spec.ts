@@ -382,39 +382,57 @@ test('half-millimeter bottom recesses are darker than an otherwise identical fla
     await page.locator('#file').setInputFiles({ name: 'recess.scad', mimeType: 'text/plain', buffer: Buffer.from(source) });
     await expect(page.getByRole('status')).toContainText('triangles', { timeout: 60_000 });
   };
-  const centerBrightness = async () => {
-    // Read the composited screenshot; WebGL's drawing buffer may be discarded.
-    const png = await page.locator('canvas').screenshot();
-    return page.evaluate(async (bytes) => {
+  const canvas = page.locator('canvas');
+  // Find the recess by comparing screenshots, then compare its brightness with
+  // the same pixels of the flat face. Its position depends on the camera angle.
+  const compareRecess = async (flat: Buffer, recessed: Buffer) => page.evaluate(async images => {
+    const [before, after] = await Promise.all(images.map(async bytes => {
       const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes).buffer], { type: 'image/png' }));
-      const canvas = document.createElement('canvas');
-      canvas.width = bitmap.width;
-      canvas.height = bitmap.height;
-      const context = canvas.getContext('2d')!;
+      const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!;
       context.drawImage(bitmap, 0, 0);
-      const pixels = context.getImageData(Math.floor(canvas.width / 2) - 2, Math.floor(canvas.height / 2) - 2, 5, 5).data;
-      let brightness = 0;
-      for (let i = 0; i < pixels.length; i += 4) brightness += pixels[i] * 0.2126 + pixels[i + 1] * 0.7152 + pixels[i + 2] * 0.0722;
+      // Stay near the center, away from the silhouette's antialiased pixels.
+      const size = Math.floor(bitmap.height / 4);
+      const { data } = context.getImageData(Math.floor((bitmap.width - size) / 2), Math.floor((bitmap.height - size) / 2), size, size);
       bitmap.close();
-      return brightness / 25;
-    }, Array.from(png));
-  };
+      return Array.from({ length: size * size }, (_, i) => data[i * 4] * 0.2126 + data[i * 4 + 1] * 0.7152 + data[i * 4 + 2] * 0.0722);
+    }));
+    let pixels = 0, flatTotal = 0, recessTotal = 0;
+    before.forEach((brightness, i) => {
+      if (Math.abs(after[i] - brightness) <= 8) return;
+      pixels++; flatTotal += brightness; recessTotal += after[i];
+    });
+    return { pixels, brightness: pixels ? recessTotal / flatTotal : 1 };
+  }, [Array.from(flat), Array.from(recessed)]);
   await setViewToggle(page, 'Surface grain', false);
+  // Outlines would darken the recess even without any shading.
+  await setViewToggle(page, 'Show edges', false);
   await load('color("white") cube([60,60,10], center=true);');
-  const box = (await page.locator('canvas').boundingBox())!;
+  const box = (await canvas.boundingBox())!;
+  const above = await canvas.screenshot();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
-  // Trackball rotation includes inertia. Keep this an angled underside view,
-  // rather than rotating all the way to a perpendicular bottom view.
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - box.height * 0.29, { steps: 30 });
+  // Trackball inertia depends on how far the last frame moved, so several steps
+  // end at different angles on a busy machine. A single step always turns the
+  // same amount: about 105 degrees with inertia, for an angled underside view.
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - box.height * 0.085);
   await page.mouse.up();
-  await expect.poll(centerBrightness).toBeGreaterThan(30);
+  await expect.poll(async () => (await canvas.screenshot()).equals(above)).toBe(false);
   // Let trackball damping settle before comparing the same camera orientation.
-  await page.waitForTimeout(700);
-  const flat = await centerBrightness();
+  await expect.poll(async () => {
+    const earlier = await canvas.screenshot();
+    await page.waitForTimeout(300);
+    return (await canvas.screenshot()).equals(earlier);
+  }, { timeout: 15_000 }).toBe(true);
+  const flat = await canvas.screenshot({ path: 'test-results/recess-flat.png' });
   await load('color("white") difference() { cube([60,60,10], center=true); translate([0,0,-5]) cube([4,4,1], center=true); }');
-  await page.locator('canvas').screenshot({ path: 'test-results/recess-contrast.png' });
-  await expect.poll(centerBrightness).toBeLessThan(flat * 0.85);
+  let recess = { pixels: 0, brightness: 1 };
+  await expect(async () => {
+    recess = await compareRecess(flat, await canvas.screenshot({ path: 'test-results/recess-contrast.png' }));
+    expect(recess.pixels).toBeGreaterThan(50);
+    // Before the new model is drawn, the empty background changes the whole sample.
+    expect(recess.pixels).toBeLessThan(400);
+  }).toPass({ timeout: 10_000 });
+  expect(recess.brightness).toBeLessThan(0.85);
   expect(errors).toEqual([]);
 });
 
