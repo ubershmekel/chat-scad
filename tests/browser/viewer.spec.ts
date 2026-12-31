@@ -183,6 +183,54 @@ test('the print plate toggles without reframing, supports Zoom to fit, and stays
   await expectSameModelScale(modelOnly);
 });
 
+test('the print plate turns with the model and is see-through from below', async ({ page }) => {
+  await openViewer(page);
+  await setViewToggle(page, 'Show edges', false);
+  await setViewToggle(page, 'Show print plate', true);
+  // The disc looks the same at every angle, so only the plate can change the outline.
+  await page.locator('#file').setInputFiles({ name: 'disc.scad', mimeType: 'text/plain', buffer: Buffer.from(
+    'color("blue") cylinder(h=10, r=60, $fn=180);',
+  ) });
+  await expect(page.getByRole('status')).toContainText('triangles', { timeout: 60_000 });
+  await page.getByRole('button', { name: 'Zoom to fit' }).click();
+  const canvas = page.locator('canvas');
+  const goldPixels = async () => page.evaluate(async bytes => {
+    const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes).buffer], { type: 'image/png' }));
+    const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!;
+    context.drawImage(bitmap, 0, 0);
+    const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height);
+    bitmap.close();
+    const gold: number[] = [];
+    let blue = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const [r, g, b] = data.subarray(i, i + 3);
+      gold.push(Number(r > 90 && r > g && g > b && r - b > 35));
+      if (b > 60 && b > 2 * r && b > 1.5 * g) blue++;
+    }
+    return { gold, goldCount: gold.reduce((total, value) => total + value, 0), blue };
+  }, Array.from(await canvas.screenshot()));
+
+  const before = await goldPixels();
+  expect(before.goldCount).toBeGreaterThan(1000);
+  await setViewToggle(page, 'Auto rotate model', true);
+  await page.waitForTimeout(2000);
+  await setViewToggle(page, 'Auto rotate model', false);
+  await canvas.screenshot({ path: 'test-results/print-plate-turned.png' });
+  const turned = await goldPixels();
+  expect(turned.gold.filter((value, index) => value !== before.gold[index]).length).toBeGreaterThan(200);
+
+  const box = (await canvas.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.75);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.35, { steps: 30 });
+  await page.mouse.up();
+  await page.waitForTimeout(700);
+  await canvas.screenshot({ path: 'test-results/print-plate-below.png' });
+  const below = await goldPixels();
+  expect(below.goldCount).toBeLessThan(before.goldCount * 0.02);
+  expect(below.blue).toBeGreaterThan(1000);
+});
+
 test('vertical rotation continues through repeated pole crossings', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));

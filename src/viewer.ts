@@ -125,6 +125,8 @@ let edgePass: ShaderPass | undefined;
 let needsRender = true;
 let camera: THREE.PerspectiveCamera;
 let scene: THREE.Scene;
+// Carries the model and print plate, so they always rotate as one.
+const turntable = new THREE.Group();
 const sceneLights: Array<{ light: THREE.DirectionalLight; direction: THREE.Vector3 }> = [];
 let grainTexture: THREE.DataTexture | undefined;
 const grainToggle = $<HTMLInputElement>('#grain');
@@ -145,7 +147,6 @@ const viewSettings = $<HTMLFormElement>('#view-settings');
 const viewInputs = [rotateModel, animateLights, renderMode, edgesToggle, grainToggle, shadowsToggle, printPlateToggle, ...previewColorInputs];
 const lightOrbitAxis = new THREE.Vector3(0, 0, 1);
 let lightRotation = 0;
-let modelRotation = 0;
 let lightingRadius = 1;
 let lastFrameTime: number | undefined;
 
@@ -297,7 +298,7 @@ function updatePrintPlate() {
   if (visible && !printPlate) {
     const style = getComputedStyle(viewport);
     printPlate = createPrintPlate(style.getPropertyValue('--print-plate-surface').trim(), style.getPropertyValue('--print-plate-edge').trim());
-    scene.add(printPlate.mesh);
+    turntable.add(printPlate.mesh);
   }
   if (printPlate) printPlate.mesh.visible = visible;
   printPlateSize.hidden = !visible;
@@ -352,6 +353,7 @@ function send(payload: Record<string, unknown>, transfer: Transferable[] = []) {
 
 function initializeScene() {
   scene = new THREE.Scene();
+  scene.add(turntable);
   camera = new THREE.PerspectiveCamera(40, 1, 0.01, 10000);
   camera.up.set(0, 0, 1); // OpenSCAD uses Z up.
   camera.position.set(1, -1, Math.SQRT2); // 45° elevation and diagonal azimuth.
@@ -463,8 +465,7 @@ function initializeScene() {
         needsRender = true;
       }
       if (rotateModel.checked) {
-        modelRotation = (modelRotation - angle) % (Math.PI * 2);
-        mesh.rotation.z = modelRotation;
+        turntable.rotation.z = (turntable.rotation.z - angle) % (Math.PI * 2);
         renderer!.shadowMap.needsUpdate = true;
         needsRender = true;
       }
@@ -498,7 +499,7 @@ function clearModel() {
   triangleLines?.material.dispose();
   triangleLines = undefined;
   if (mesh) {
-    scene.remove(mesh);
+    turntable.remove(mesh);
     mesh.geometry.dispose();
     mesh.material.dispose();
     mesh = undefined;
@@ -578,11 +579,10 @@ function renderMesh(data: Extract<CompileResult, { type: 'done' }>) {
   geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0,
     bumpScale: radius * 0.00015, side: THREE.DoubleSide }));
-  mesh.rotation.z = modelRotation;
   applyGrain();
   applyPreviewColors();
   applyAppearance();
-  scene.add(mesh);
+  turntable.add(mesh);
   positionPrintPlate();
   fitButton.disabled = false;
   fit();

@@ -63,12 +63,26 @@ function peiTexture() {
 }
 
 export function createPrintPlate(surfaceColor: string, edgeColor: string) {
-  const geometry = new THREE.ExtrudeGeometry(plateOutline(), { depth: plateThickness, bevelEnabled: false, curveSegments: 8 });
+  const outline = plateOutline();
+  const geometry = new THREE.ExtrudeGeometry(outline, { depth: plateThickness, bevelEnabled: false, curveSegments: 8 });
   geometry.translate(0, 0, -plateThickness);
   geometry.computeBoundingBox();
+  // Leave out the bottom cap so the model shows through from below, including in
+  // the depth and normal buffers. ExtrudeGeometry writes the bottom cap first.
+  const [caps, sides] = geometry.groups;
+  geometry.clearGroups();
+  geometry.addGroup(caps.count / 2, caps.count / 2, 0);
+  geometry.addGroup(sides.start, sides.count, 1);
   const texture = peiTexture();
   const surface = new THREE.MeshBasicMaterial({ color: surfaceColor, map: texture, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   const edge = new THREE.MeshBasicMaterial({ color: edgeColor });
   const mesh = new THREE.Mesh(geometry, [surface, edge]);
-  return { mesh, dispose: () => { geometry.dispose(); surface.dispose(); edge.dispose(); texture.dispose(); } };
+  // Mark the plate's border when only its open underside faces the camera.
+  const border = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(outline.getPoints(8)), new THREE.LineBasicMaterial({ color: edgeColor }));
+  border.position.z = -plateThickness;
+  mesh.add(border);
+  return { mesh, dispose: () => {
+    geometry.dispose(); surface.dispose(); edge.dispose(); texture.dispose();
+    border.geometry.dispose(); border.material.dispose();
+  } };
 }
