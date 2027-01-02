@@ -42,7 +42,14 @@
     </header>
     <div id="viewport" role="img" aria-label="3D model preview. Drag to rotate, right-drag to pan, scroll to zoom." aria-busy="false">
       <span id="print-plate-size" hidden>257 × 257 mm</span>
-      <div id="compile-indicator" aria-hidden="true" hidden><span class="spinner"></span><span>Compiling…</span></div>
+      <div id="compile-indicator" aria-hidden="true" hidden>
+        <span class="spinner"></span>
+        <div class="compile-details">
+          <div class="compile-heading"><span>Compiling…</span><span id="compile-elapsed">0:00</span></div>
+          <progress id="compile-progress" max="1" value="0"></progress>
+          <span id="compile-hint" hidden>Still working. Large models can take a few minutes.</span>
+        </div>
+      </div>
       <div id="drop-overlay" aria-hidden="true" hidden>Drop a .scad file to preview</div>
     </div>
     <div class="statusbar"><span id="status" role="status" aria-live="polite">Drop a .scad file here or choose Open .scad.</span><button id="cancel" type="button" hidden>Cancel</button></div>

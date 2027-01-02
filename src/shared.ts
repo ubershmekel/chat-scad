@@ -1,6 +1,8 @@
 export const MAX_SOURCE_BYTES = 2 * 1024 * 1024;
 export const MAX_STL_BYTES = 64 * 1024 * 1024;
-export const COMPILE_TIMEOUT_MS = 60_000;
+// A backstop for runaway models, not a speed target: compilation runs off the main
+// thread and can be cancelled, and large models legitimately take over a minute.
+export const COMPILE_TIMEOUT_MS = 10 * 60_000;
 
 export function safeName(name: string): string {
   return name.split(/[\\/]/).pop()?.replace(/[^\p{L}\p{N}_. -]/gu, '_').slice(0, 150) || 'model.scad';
@@ -26,6 +28,7 @@ export function toBase64(buffer: ArrayBuffer): string {
   return btoa(binary);
 }
 
-export type CompileResult = { type: 'status'; message: string }
+export type CompileStatus = { type: 'status'; stage: 'load' | 'discover' | 'compile' | 'finish'; part?: number; parts?: number; message: string };
+export type CompileResult = CompileStatus
   | { type: 'done'; stl: ArrayBuffer; threeMf: ArrayBuffer; positions: ArrayBuffer; colors: ArrayBuffer; components: ArrayBuffer[]; names: string[]; namedParts: boolean; hasColors: boolean; log: string }
   | { type: 'error'; message: string };

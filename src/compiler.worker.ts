@@ -1,4 +1,5 @@
 import { MAX_SOURCE_BYTES, MAX_STL_BYTES } from './shared.js';
+import type { CompileStatus } from './shared.js';
 import { parseOff } from './off.js';
 import { BufferAttribute, BufferGeometry, Mesh } from 'three';
 import { STLExporter } from 'three/addons/exporters/STLExporter.js';
@@ -24,9 +25,10 @@ worker.onmessage = async ({ data }) => {
   const print = (line: string) => {
     if (logLength < 32_000) { logs.push(line.slice(0, 4000)); logLength += line.length; }
   };
+  const report = (status: Omit<CompileStatus, 'type'>) => worker.postMessage({ type: 'status', ...status });
   try {
     if (typeof data.source !== 'string' || new TextEncoder().encode(data.source).length > MAX_SOURCE_BYTES) throw new Error('Source exceeds the 2 MiB limit.');
-    worker.postMessage({ type: 'status', message: 'Loading OpenSCAD WebAssembly…' });
+    report({ stage: 'load', message: 'Loading OpenSCAD WebAssembly…' });
     const [{ OpenSCAD, wasmBinary }, fonts] = await Promise.all([UPSTREAM_COMPILER
       ? loadUpstreamCompiler()
       : import('./openscad.js').then(({ default: OpenSCAD }) => ({ OpenSCAD, wasmBinary: undefined })),
@@ -56,7 +58,7 @@ worker.onmessage = async ({ data }) => {
     let programs: PartProgram[] = [{ source: data.source }];
     const meshes: Array<{ positions: Float32Array<ArrayBuffer>; colors: Float32Array<ArrayBuffer>; components: Uint32Array<ArrayBuffer>[]; names: string[] }> = [];
     if (hasPartCalls(data.source)) {
-      worker.postMessage({ type: 'status', message: 'Discovering named parts…' });
+      report({ stage: 'discover', message: 'Discovering named parts…' });
       const discovery = preparePartDiscovery(data.source);
       const tree = await invoke(discovery.source, 'csg', discovery.readLog);
       const boundaries = splitPartCsg(tree ?? '', discovery.names);
@@ -70,7 +72,8 @@ worker.onmessage = async ({ data }) => {
     }
     let total = 0;
     for (const [index, program] of programs.entries()) {
-      worker.postMessage({ type: 'status', message: namedParts ? `Compiling ${program.name} (${index + 1}/${programs.length})…` : 'Compiling model…' });
+      report({ stage: 'compile', part: index + 1, parts: programs.length,
+        message: namedParts ? `Compiling ${program.name} (${index + 1}/${programs.length})…` : 'Compiling model…' });
       const off = await invoke(program.source, 'off');
       if (!off) continue;
       const mesh = parseOff(off);
@@ -80,6 +83,7 @@ worker.onmessage = async ({ data }) => {
         ? [Uint32Array.from({ length: mesh.positions.length / 9 }, (_, face) => face)] : findSolidComponents(mesh.positions);
       meshes.push({ ...mesh, components, names: components.map((_, i) => program.name ?? `Object ${i + 1}`) });
     }
+    report({ stage: 'finish', message: 'Preparing preview and exports…' });
     const length = meshes.reduce((sum, mesh) => sum + mesh.positions.length, 0);
     if (!length) throw new Error('The model is empty; no mesh was produced.');
     const positions = new Float32Array(length), colors = new Float32Array(length);

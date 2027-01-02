@@ -190,6 +190,7 @@ Click .scad in ChatGPT
 | --- | --- |
 | `src/server.ts` | Stateless MCP registration, HTML resource, static assets |
 | `src/bridge.ts` | Official host SDK, selected-file reading, iframe bridge, host export |
+| `src/compile-progress.ts` | Progress estimate from compiler stages, and elapsed time |
 | `src/compiler.worker.ts` | Fresh OpenSCAD instance and in-memory filesystem per compile |
 | `src/off.ts` | Reads compiler geometry and face colors without discarding cut-face colors |
 | `src/export-3mf.ts` | Packages welded mesh geometry and optional face colors as Core 3MF |
@@ -203,7 +204,7 @@ The default file-handler server receives only the selected file's name and opaqu
 
 - Self-contained 3D `.scad` files only. Relative `include`, `use`, imported meshes, external libraries and fonts are not mounted. Warnings appear in compiler output; unsupported models may fail or produce incomplete geometry.
 - This pins a 2025 OpenSCAD development build, matching Playground's compiler URL at verification time. Syntax/backend behavior can differ from other OpenSCAD releases.
-- Source limit: 2 MiB. STL limit: 64 MiB. Compilation timeout: 60 seconds. Browser/host memory and transport limits can be lower. Cancellation terminates the worker; it does not cap peak WASM memory.
+- Source limit: 2 MiB. STL limit: 64 MiB. Compilation timeout: 10 minutes. The progress bar advances with real compiler stages; movement within a stage is an estimate, because OpenSCAD reports no progress while it runs. Browser/host memory and transport limits can be lower. Cancellation terminates the worker; it does not cap peak WASM memory.
 - STL contains geometry, without materials or unit metadata. OpenSCAD coordinates are conventionally millimeters. The worker serializes the original mesh before the renderer centers or textures the preview. Preview colors use RGB; material transparency is not currently supported.
 - Requires WebGL2, WebAssembly, module workers, and an allowed nested iframe. Uses single-threaded WASM inside one worker, so `SharedArrayBuffer`, COOP, and COEP are unnecessary.
 - Opening a file triggers compilation. This prototype does not subscribe to later file edits or write back source changes.

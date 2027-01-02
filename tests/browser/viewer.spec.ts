@@ -255,6 +255,45 @@ test('vertical rotation continues through repeated pole crossings', async ({ pag
   expect(errors).toEqual([]);
 });
 
+test('a slow compilation shows progress past one minute and stops at the limit', async ({ page }) => {
+  await page.clock.install();
+  // A worker that reports its stages and then never finishes.
+  await page.route('**/compiler.worker.js*', route => route.fulfill({ contentType: 'text/javascript', body: `onmessage = () => {
+    postMessage({ type: 'status', stage: 'load', message: 'Loading OpenSCAD WebAssembly…' });
+    postMessage({ type: 'status', stage: 'compile', part: 1, parts: 1, message: 'Compiling model…' });
+  };` }));
+  await openViewer(page);
+  const status = page.getByRole('status');
+  const indicator = page.locator('#compile-indicator');
+  const progress = () => page.locator('#compile-progress').evaluate((bar: HTMLProgressElement) => bar.value);
+  await expect(indicator).toBeHidden();
+  await page.locator('#file').setInputFiles({ name: 'slow.scad', mimeType: 'text/plain', buffer: Buffer.from('cube(10);') });
+  await expect(status).toHaveText('Compiling model…');
+  await expect(indicator).toBeVisible();
+  await expect(page.locator('#compile-hint')).toBeHidden();
+  const early = await progress();
+  await page.clock.runFor(61_000);
+  await expect(page.locator('#compile-elapsed')).toHaveText(/^1:0\d$/);
+  await expect(page.locator('#compile-hint')).toBeVisible();
+  await expect(status).toHaveText('Compiling model… Still working.');
+  const late = await progress();
+  expect(late).toBeGreaterThan(early);
+  expect(late).toBeLessThan(0.92);
+  await indicator.screenshot({ path: 'test-results/compile-progress.png' });
+  await page.clock.runFor(540_000);
+  await expect(status).toHaveText('Compilation timed out.');
+  await expect(indicator).toBeHidden();
+  await expect(page.locator('#error')).toContainText('exceeded 10 minutes');
+  // A later compilation starts over instead of inheriting the old bar.
+  await page.locator('#file').setInputFiles({ name: 'again.scad', mimeType: 'text/plain', buffer: Buffer.from('cube(5);') });
+  await expect(status).toHaveText('Compiling model…');
+  await expect(page.locator('#compile-elapsed')).toHaveText(/^0:0\d$/);
+  expect(await progress()).toBeLessThan(late / 2);
+  await expect(page.locator('#compile-hint')).toBeHidden();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(indicator).toBeHidden();
+});
+
 test('invalid source clears the old export and recovers with another file', async ({ page }) => {
   await openViewer(page);
   await page.locator('#file').setInputFiles({ name: 'bad.scad', mimeType: 'text/plain', buffer: Buffer.from('cube([;') });

@@ -7,6 +7,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { STLExporter } from 'three/addons/exporters/STLExporter.js';
 import { COMPILE_TIMEOUT_MS, MAX_SOURCE_BYTES, MAX_STL_BYTES, safeName } from './shared.js';
 import type { CompileResult } from './shared.js';
+import { CompileProgress, formatElapsed } from './compile-progress.js';
 import { applyModuleVisibility, findModules } from './scad-modules.js';
 import type { ScadModule } from './scad-modules.js';
 import { ParamsPanel } from './params-panel.js';
@@ -23,6 +24,9 @@ declare const BUILD_VERSION: string;
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const viewport = $('#viewport');
 const compileIndicator = $('#compile-indicator');
+const compileProgress = $<HTMLProgressElement>('#compile-progress');
+const compileElapsed = $('#compile-elapsed');
+const compileHint = $('#compile-hint');
 const status = $('#status');
 const errorBox = $('#error');
 const exportButton = $<HTMLButtonElement>('#export');
@@ -113,6 +117,8 @@ let threeMf: ArrayBuffer | undefined;
 let name = 'model.scad';
 let worker: Worker | undefined;
 let timer: number | undefined;
+let progressTimer: number | undefined;
+const COMPILE_HINT_MS = 20_000;
 let loadRevision = 0;
 let mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | undefined;
 let originalColors: Float32Array | undefined;
@@ -592,7 +598,8 @@ function stopWorker() {
   worker?.terminate();
   worker = undefined;
   clearTimeout(timer);
-  timer = undefined;
+  clearInterval(progressTimer);
+  timer = progressTimer = undefined;
   cancelButton.hidden = true;
   compileIndicator.hidden = true;
   viewport.setAttribute('aria-busy', 'false');
@@ -800,16 +807,34 @@ function compile(source: string) {
     worker = job;
     cancelButton.hidden = false;
     compileIndicator.hidden = false;
+    const progress = new CompileProgress(started);
+    const showProgress = () => {
+      const now = performance.now();
+      compileProgress.value = progress.value(now);
+      compileElapsed.textContent = formatElapsed(now - started);
+      if (compileHint.hidden && now - started >= COMPILE_HINT_MS) {
+        compileHint.hidden = false;
+        // The overlay is decorative to screen readers; announce this once in the live region.
+        status.textContent += ' Still working.';
+      }
+    };
+    compileHint.hidden = true;
+    showProgress();
+    progressTimer = window.setInterval(showProgress, 200);
     viewport.setAttribute('aria-busy', 'true');
     timer = window.setTimeout(() => {
       if (worker !== job) return;
       stopWorker();
       status.textContent = 'Compilation timed out.';
-      showError('Compilation exceeded 60 seconds. Simplify the model or reduce $fn.');
+      showError(`Compilation exceeded ${COMPILE_TIMEOUT_MS / 60_000} minutes. Simplify the model or reduce $fn.`);
     }, COMPILE_TIMEOUT_MS);
     job.onmessage = ({ data }: MessageEvent<CompileResult>) => {
       if (worker !== job) return;
-      if (data.type === 'status') { status.textContent = data.message; return; }
+      if (data.type === 'status') {
+        status.textContent = data.message;
+        progress.update(data, performance.now());
+        return;
+      }
       stopWorker();
       if (data.type === 'error') { status.textContent = 'Compilation failed.'; showError(data.message); return; }
       try {
